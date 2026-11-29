@@ -27,6 +27,7 @@ function renderZStores(r){
     else if(!x.project){
       if(x.status==='تم بدء التواصل') b.push(`<button class="btn small" onclick="zsState('${esc(x.rec)}','waiting')">Waiting for requirements</button>`);
       b.push(x.brief?`<button class="btn small" onclick="go('briefs',{id:'${esc(x.brief)}'})">Open brief</button>`:`<button class="btn primary small" onclick="zsBriefGo('${esc(x.rec)}')">Start brief →</button>`);
+      b.push(`<button class="btn small" title="The brief or the project was made from Briefs / Projects? Link it here so it shows in the partner portal" onclick="zsLinkForm('${esc(x.rec)}')">🔗 Link project</button>`);
       b.push(`<button class="btn ghost small" onclick="zsCloseForm('${esc(x.rec)}')">Close…</button>`);
     } else {
       b.push(`<button class="btn small" onclick="goTo({view:'project',id:'${esc(x.project)}'})">Project</button>`);
@@ -94,6 +95,32 @@ function zsCloseForm(id){
     <h2 style="margin:0 0 4px">Close store</h2><div class="muted" style="font-size:13px;margin-bottom:12px">The reason shows as the status in ${esc(r.partner.nameEn||'Zid')}'s portal. You can reopen it later</div>
     <div style="display:grid;gap:8px" dir="rtl">${r.closeReasons.map((c,i)=>`<label style="display:flex;align-items:center;gap:10px;margin:0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;cursor:pointer;font-weight:500"><input type="radio" name="zsR" value="${esc(c)}"${i?'':' checked'} style="width:18px;height:18px;margin:0;flex:none"><span>${esc(c)}</span></label>`).join('')}</div>
     <div class="mfoot"><button class="btn ghost" onclick="closeModal()">Cancel</button><div class="spacer"></div><button class="btn primary" onclick="const v=document.querySelector('input[name=zsR]:checked').value;closeModal();zsState('${esc(id)}','close',v)">Close store</button></div></div></div>`;
+}
+/* 🔗 ربط المتجر بمشروع أو بريف اتعملوا من برّه صفحة المتاجر */
+async function zsLinkForm(id){
+  const r=S.zsR, x=(r.rows||[]).find(k=>k.rec===id)||{};
+  $('modalRoot').innerHTML=`<div class="modal" onclick="if(event.target===this)closeModal()"><div class="card" style="max-width:560px">
+    <h2 style="margin:0 0 4px">🔗 Link ${esc(x.name||'store')} to a project</h2>
+    <div class="muted" style="font-size:13px;margin-bottom:12px" dir="rtl">لو البريف أو المشروع اتعملوا من صفحة البريفات أو المشاريع مش من هنا: اختار المشروع، والمتجر هيتربط بيه ويظهر في بوابة ${esc(r.partner.name||'الشريك')} بحالة المشروع. المشروع بياخد ${esc(r.partner.nameEn||'Zid')} كشريك ورقم ${esc(r.partner.nameEn||'Zid')} والـ Store ID لو ناقصين. لو المشروع لسه متعملش، اختار البريف.</div>
+    <div id="zsLk"><div class="muted">Loading…</div></div><div class="err" id="zsLkE"></div>
+    <div class="mfoot"><button class="btn ghost" onclick="closeModal()">Cancel</button><div class="spacer"></div><button class="btn primary" id="zsLkB" disabled onclick="zsLinkGo('${esc(id)}')">Link</button></div></div></div>`;
+  let o; try{ o=await call('zsLinkOpts',{id}); }catch(e){ $('zsLk').innerHTML=''; $('zsLkE').textContent=e.message; return; }
+  S.zsLkO=o;
+  const P=o.projects||[], B=o.briefs||[];
+  const opt=(k,v,main,sub)=>`<label class="zs-lk" data-q="${esc((main+' '+sub).toLowerCase())}" style="display:flex;align-items:center;gap:10px;margin:0;padding:9px 12px;border:1px solid var(--line);border-radius:10px;cursor:pointer;font-weight:500"><input type="radio" name="zsLk" value="${k}:${esc(v)}" style="width:18px;height:18px;margin:0;flex:none" onchange="$('zsLkB').disabled=false"><span style="min-width:0"><span dir="auto">${esc(main)}</span><div class="muted" style="font-size:12px" dir="auto">${esc(sub)}</div></span></label>`;
+  $('zsLk').innerHTML=`<input id="zsLkQ" placeholder="Search by name, project ID or Store ID" dir="auto" oninput="const q=this.value.toLowerCase().trim();document.querySelectorAll('.zs-lk').forEach(e=>e.style.display=!q||e.dataset.q.indexOf(q)>=0?'':'none')" style="margin-bottom:10px">
+    <div style="max-height:46vh;overflow:auto;display:grid;gap:6px">
+      <div class="muted" style="font-size:12px;font-weight:600;margin-top:2px">PROJECTS</div>
+      ${P.map(p=>opt('p',p.id,p.client+(p.match?'  ✓ same Store ID':''),[p.id,p.type,p.status,p.store_id?'Store ID '+p.store_id:'',p.partner?'Partner '+p.partner:'',p.am].filter(Boolean).join(' · '))).join('')||'<div class="muted" style="font-size:13px">No projects to link</div>'}
+      <div class="muted" style="font-size:12px;font-weight:600;margin-top:8px">BRIEFS WITHOUT A PROJECT YET</div>
+      ${B.map(b=>opt('b',b.id,b.name||'(no store name)',[b.client,b.status==='done'?'Done':'Draft',b.am].filter(Boolean).join(' · '))).join('')||'<div class="muted" style="font-size:13px">No briefs to link</div>'}
+    </div>`;
+}
+async function zsLinkGo(id){
+  const el=document.querySelector('input[name=zsLk]:checked'); if(!el) return;
+  const v=el.value, k=v.slice(0,1), val=v.slice(2), b=$('zsLkB'); b.disabled=true; $('zsLkE').textContent='';
+  try{ const r=await call('zsLink',k==='p'?{id,project:val}:{id,brief:val}); closeModal(); toast(k==='p'?'اتربط بالمشروع ✓'+(r&&r.ref?' · '+r.ref:''):'اتربط بالبريف ✓'); delete S.cache.briefs; zsRefresh(); }
+  catch(e){ $('zsLkE').textContent=e.message; b.disabled=false; }
 }
 async function zsBriefGo(id){
   try{ const r=await call('zsBrief',{id}); delete S.cache['zs:'+S.zsP]; delete S.cache.briefs; toast('اتعمل البريف ✓'); go('briefs',{id:r.brief}); }catch(e){ toast(e.message); }
