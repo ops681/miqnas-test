@@ -134,3 +134,27 @@ function sxCeleCheck(L){
   box.innerHTML=Array.from({length:70},(_,i)=>`<i style="left:${Math.random()*100}%;background:${col[i%col.length]};animation-delay:${(Math.random()*.6).toFixed(2)}s;animation-duration:${(2.2+Math.random()*1.4).toFixed(2)}s;transform:rotate(${Math.round(Math.random()*360)}deg)"></i>`).join('');
   document.body.appendChild(box); setTimeout(()=>box.remove(),4200);
 }
+
+/* ===== Sales Settings ← Arena: الجوايز (الأساسية: تشغيل + اسم + إيموجي · المخصصة: كل حاجة) ===== */
+function sxAwTable(C,R,dis){
+  R=R||S.cache.sxs; dis=dis||'';
+  const D=R.awardDefs||{}, M=R.awardMetrics||{}, on=C.arena_awards||Object.keys(D), N=C.arena_names||{};
+  const who=w=>`<select class="aw_w" style="min-width:120px"${dis}>${[['all','Everyone'],['tele','Telesales'],['sales','Sales']].map(x=>`<option value="${x[0]}"${(w||'all')===x[0]?' selected':''}>${x[1]}</option>`).join('')}</select>`;
+  const base=Object.keys(D).map(k=>`<tr class="sxAwB" data-k="${k}"><td><input type="checkbox" class="cfAw" value="${k}"${on.indexOf(k)>=0?' checked':''}${dis} aria-label="Show"></td>
+    <td><input class="aw_i" value="${esc((N[k]||{}).i||D[k][1])}" style="width:52px;text-align:center"${dis} aria-label="Emoji"></td><td><input class="aw_t" dir="auto" value="${esc((N[k]||{}).t||D[k][0])}" style="min-width:150px"${dis} aria-label="Name"></td>
+    <td colspan="3" class="muted" style="font-size:12.5px">${esc(D[k][2])}</td><td></td></tr>`).join('');
+  const cus=(C.arena_custom||[]).map(x=>sxAwRow(x,M,dis,who)).join('');
+  return `<div class="tbl-wrap"><table style="min-width:760px"><tr><th>On</th><th>Emoji</th><th>Name</th><th>Measured by</th><th>Who</th><th>Minimum</th><th></th></tr>${base}${cus}</table></div>`;
+}
+function sxAwRow(x,M,dis,who){
+  M=M||S.cache.sxs.awardMetrics; dis=dis||'';
+  who=who||(w=>`<select class="aw_w" style="min-width:120px">${[['all','Everyone'],['tele','Telesales'],['sales','Sales']].map(y=>`<option value="${y[0]}"${(w||'all')===y[0]?' selected':''}>${y[1]}</option>`).join('')}</select>`);
+  return `<tr class="sxAwC" data-id="${esc(x.id||'')}"><td><input type="checkbox" class="aw_on"${x.on!==false?' checked':''}${dis} aria-label="Show"></td>
+    <td><input class="aw_i" value="${esc(x.i||'🏅')}" style="width:52px;text-align:center"${dis} aria-label="Emoji"></td><td><input class="aw_t" dir="auto" value="${esc(x.t||'')}" placeholder="Biggest deal" style="min-width:150px"${dis} aria-label="Name"></td>
+    <td><select class="aw_m" style="min-width:170px"${dis}>${Object.keys(M).map(k=>`<option value="${k}"${x.m===k?' selected':''}>${esc(M[k])}</option>`).join('')}</select></td><td>${who(x.who)}</td>
+    <td><input type="number" min="0" class="aw_n" value="${Number(x.min)||0}" style="width:84px"${dis} aria-label="Minimum"></td>
+    <td>${dis?'':`<button class="btn small ghost" onclick="this.closest('tr').remove()" aria-label="Remove">✕</button>`}</td></tr>`;
+}
+function sxAwAdd(){ const t=document.querySelector('#sxAwT table'); if(!t) return; const b=t.tBodies[0]||t; b.insertAdjacentHTML('beforeend',sxAwRow({i:'🏅',m:'big',who:'all',on:true})); const L=b.querySelectorAll('.sxAwC .aw_t'); if(L.length) L[L.length-1].focus(); }
+function sxAwNames(){ const o={}; document.querySelectorAll('.sxAwB').forEach(tr=>{ o[tr.dataset.k]={t:tr.querySelector('.aw_t').value.trim(),i:tr.querySelector('.aw_i').value.trim()}; }); return o; }
+function sxAwCustom(){ return [...document.querySelectorAll('.sxAwC')].map(tr=>({id:tr.dataset.id,t:tr.querySelector('.aw_t').value.trim(),i:tr.querySelector('.aw_i').value.trim(),m:tr.querySelector('.aw_m').value,who:tr.querySelector('.aw_w').value,min:Number(tr.querySelector('.aw_n').value)||0,on:tr.querySelector('.aw_on').checked})).filter(x=>x.t); }
