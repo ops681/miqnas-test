@@ -37,7 +37,8 @@ function sxHomeRender(H){
   $('main').innerHTML=`
   <div class="sx-hello"><div><h2>Hi ${esc((H.name||'').split(' ')[0])} 👋</h2><p>${hello}</p></div>
     <div class="sx-hello-a">${F.work&&!isScr?`<button class="btn primary" onclick="go('slq')">▶ Start my queue <em class="muted" style="font-style:normal;color:inherit;opacity:.8">· ${H.queue.left} waiting</em></button>`:''}${F.data?`<button class="btn" onclick="go('sld')">Data Center</button>`:''}</div></div>
-  ${H.gaps.length?`<div class="sx-gaps">${H.gaps.map(g=>`<div class="sx-gap"><b>${g.k==='rev'?sxMoney(g.left,H.currency):sxN(g.left)}</b><span>${esc(g.label)}</span></div>`).join('')}</div>`:''}
+  ${H.gaps.length||sxHxGaps(H)?`<div class="sx-gaps">${sxHxGaps(H)}${H.gaps.map(g=>`<div class="sx-gap"><b>${g.k==='rev'?sxMoney(g.left,H.currency):sxN(g.left)}</b><span>${esc(g.label)}</span></div>`).join('')}</div>`:''}
+  ${sxHx(H)}
   <div class="chips" style="margin:6px 0 14px">${per.map(x=>`<button class="${S.sx.per===x[0]?'on':''}" onclick="S.sx.per='${x[0]}';sxHomeRender(S.cache.sxh)">${x[1]}</button>`).join('')}</div>
   <div class="grid kpis">
     ${sxK('Calls',sxN(P.calls),P.leads+' leads worked')}
@@ -653,6 +654,13 @@ function sxSetRender(R){
     <label style="margin-top:6px">Who approves commission before it's paid</label>
     <div class="sx-ppl" style="max-height:none"><label class="check"><input type="checkbox" class="cfCa" value="sm"${(C.comm_appr||['sm','hr']).indexOf('sm')>=0?' checked':''}${dis}>Sales Manager</label><label class="check"><input type="checkbox" class="cfCa" value="hr"${(C.comm_appr||['sm','hr']).indexOf('hr')>=0?' checked':''}${dis}>HR</label></div>
     <p class="muted" style="font-size:12.5px;margin-bottom:0">Then Finance marks it paid. Each person's salary, targets and rules are in Sales → Commissions → Plans. A rule can override "earned when".</p>`,'When commission counts, who approves it, and what happens on a cancellation')}
+  ${card('ar','Sales Arena',`<label class="check"><input type="checkbox" id="cfAo"${C.arena_on!==false?' checked':''}${dis}>Show the Sales Arena to the team</label>
+    <label class="check"><input type="checkbox" id="cfAm"${C.arena_amounts?' checked':''}${dis}>Show revenue amounts (off = % of target only)</label>
+    <div class="row"><div><label for="cfAc">Celebrate a deal when</label><select id="cfAc"${dis}><option value="fin"${(C.arena_cele||'fin')==='fin'?' selected':''}>Finance approves the order</option><option value="won"${C.arena_cele==='won'?' selected':''}>The deal becomes Closed-Won</option><option value="off"${C.arena_cele==='off'?' selected':''}>Don't celebrate</option></select></div>
+      ${num('cfAq','Quality Champion needs at least',C.arena_min_q||3,'closed meetings / deals')}</div>
+    <label style="margin-top:6px">Awards shown</label>
+    <div class="sx-ppl" style="max-height:none">${Object.keys(SX_ARW).map(k=>`<label class="check"><input type="checkbox" class="cfAw" value="${k}"${(C.arena_awards||Object.keys(SX_ARW)).indexOf(k)>=0?' checked':''}${dis}>${SX_ARW[k][1]} ${SX_ARW[k][0]}</label>`).join('')}</div>
+    <p class="muted" style="font-size:12.5px;margin-bottom:0">Salaries, commissions and reviews never show in the Arena. Challenges are made from the Arena page itself.</p>`,'The shared competition page: what it shows and when it celebrates')}
   ${card('mlists','Merchant lists',`<div class="sx-lists">${ta('sectors','Sectors')}${ta('platforms','Platforms')}${ta('cities','Cities')}${ta('services','Services / service lines')}${ta('sources','Income sources')}</div>`,'The choices in the merchant, upload and deal forms.')}
   ${card('reasons','Reasons & criteria',`<div class="sx-lists">${ta('skip_reasons','Skip reasons')}${ta('lost_reasons','Lost reasons')}${ta('reject_reasons','Meeting reject reasons')}${ta('qual_criteria','Qualified meeting criteria')}</div>`)}
   ${ed?`<div class="sx-save set-bar" id="sxBar"><span id="sxDirty"></span><div class="err sx-e" id="cfE" style="flex:1"></div><button class="btn primary" id="cfB" onclick="sxSetSave()">Save Sales settings</button></div>`:'<div class="muted">Only the Sales Manager can change these.</div>'}</div></div>`;
@@ -660,7 +668,7 @@ function sxSetRender(R){
   if(ed) ['input','change'].forEach(ev=>body.addEventListener(ev,e=>{ const c=e.target.closest('[data-s]'); if(!c) return; const b=document.querySelector(`.set-nav button[data-k="${c.dataset.s}"]`); if(b) b.classList.add('dirty'); $('sxBar').classList.add('dirty'); $('sxDirty').textContent='Unsaved changes'; }));
 }
 /* Sales Settings sections + collapsible cards: same look as main Settings */
-const SX_SECS=[['team','Team & targets','👥'],['queue','Queue rules','⏱'],['res','Call results','📞'],['stg','Pipeline stages','📈'],['qo','Quotes & orders','🧾'],['cm','Commissions','💰'],['lists','Lists','📋']];
+const SX_SECS=[['team','Team & targets','👥'],['queue','Queue rules','⏱'],['res','Call results','📞'],['stg','Pipeline stages','📈'],['qo','Quotes & orders','🧾'],['cm','Commissions','💰'],['ar','Arena','🏟'],['lists','Lists','📋']];
 function sxSecNow(){ const k=load('erp_sxsec'); return SX_SECS.some(x=>x[0]===k)?k:'team'; }
 function sxSecGo(k){
   store('erp_sxsec',k);
@@ -698,7 +706,7 @@ async function sxSetSave(){
   const v=id=>$(id).value, lines=k=>$('ls_'+k).value.split('\n').map(x=>x.trim()).filter(Boolean), csv=s=>String(s||'').split(',').map(x=>x.trim()).filter(Boolean);
   const team=[...document.querySelectorAll('.sxTm')].map(tr=>{ const q=c=>tr.querySelector('.tm_'+c); const o={u:q('u').value,kind:q('kind').value,on:q('on').checked,sectors:csv(q('sectors').value),platforms:csv(q('platforms').value)}; ['data','calls','co','self','fu','mtg','qual','deals','rev'].forEach(k=>{ o[k]=Number(q(k).value)||0; }); return o; }).filter(t=>t.u);
   const results=[...document.querySelectorAll('#sxRes tr[data-k]')].map(tr=>({k:tr.dataset.k,l:tr.querySelector('.rsL').value.trim(),act:tr.querySelector('.rsA').value,on:tr.querySelector('.rsO').checked,f:[...tr.querySelectorAll('.rsF:checked')].map(x=>x.value)}));
-  const cfg={max_disc:v('cfMd'),quote_days:v('cfQd'),fin_people:[...document.querySelectorAll('.cfFp:checked')].map(x=>x.value),need_docs:[...document.querySelectorAll('.cfNd:checked')].map(x=>x.value),comm_earn:v('cfCe'),comm_claw:v('cfCc'),fx_egp:v('cfFx'),comm_appr:[...document.querySelectorAll('.cfCa:checked')].map(x=>x.value),team,results,stages:sxStgRead(),retry_h:v('cfR'),max_tries:v('cfM'),cool_days:v('cfCo'),own_days:v('cfO'),skip_max:v('cfSk'),meet_min:v('cfMm'),currency:v('cfCur'),auto_dist:$('cfAD').checked};
+  const cfg={max_disc:v('cfMd'),quote_days:v('cfQd'),fin_people:[...document.querySelectorAll('.cfFp:checked')].map(x=>x.value),need_docs:[...document.querySelectorAll('.cfNd:checked')].map(x=>x.value),comm_earn:v('cfCe'),comm_claw:v('cfCc'),fx_egp:v('cfFx'),comm_appr:[...document.querySelectorAll('.cfCa:checked')].map(x=>x.value),arena_on:$('cfAo').checked,arena_amounts:$('cfAm').checked,arena_cele:v('cfAc'),arena_min_q:v('cfAq'),arena_awards:[...document.querySelectorAll('.cfAw:checked')].map(x=>x.value),team,results,stages:sxStgRead(),retry_h:v('cfR'),max_tries:v('cfM'),cool_days:v('cfCo'),own_days:v('cfO'),skip_max:v('cfSk'),meet_min:v('cfMm'),currency:v('cfCur'),auto_dist:$('cfAD').checked};
   ['sectors','platforms','cities','services','sources','skip_reasons','lost_reasons','reject_reasons','qual_criteria'].forEach(k=>{ cfg[k]=lines(k); });
   const done=sxBusy($('cfB'),'Saving...');
   try{ const R=await call('salesCfgSave',{cfg}); S.cache.sxs=R; S.sx.meta=null; done(); toast('اتحفظت إعدادات المبيعات ✓'); sxSetRender(R); refreshMe&&refreshMe(); }
