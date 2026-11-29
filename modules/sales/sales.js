@@ -193,19 +193,21 @@ async function sxSkip(){
   try{ const r=await call('salesSkip',{id:S.sx.cur.id,reason,note:$('sxSkN').value}); closeModal(); sxQRender(r); }catch(e){ done(); $('sxSkE').textContent=e.message; }
 }
 async function sxSelfAdd(){
-  let M; try{ M=await sxMeta(); }catch(e){ return sxErr(e); }
+  let M, G=[]; try{ M=await sxMeta(); }catch(e){ return sxErr(e); }
+  try{ G=(await call('salesCamps',{light:1})).list; }catch(e){}
   $('modalRoot').innerHTML=`<div class="modal" onclick="if(event.target===this)closeModal()"><div class="card" style="max-width:560px"><h2>Lead I found myself</h2>
     <p class="muted" style="margin-top:0">It is checked against all company data first. If the merchant already exists it can't be added as yours.</p>
     <label for="sfS">Store name</label><input id="sfS" dir="auto">
     <div class="row"><div><label for="sfP">Phone</label><input id="sfP" placeholder="05xxxxxxxx" inputmode="tel"></div><div><label for="sfU">Store link</label><input id="sfU" placeholder="https://"></div></div>
     <div class="row"><div><label for="sfSec">Sector</label><select id="sfSec">${sxOpts(M.cfg.sectors,'','—')}</select></div><div><label for="sfPl">Platform</label><select id="sfPl">${sxOpts(M.cfg.platforms,'','—')}</select></div><div><label for="sfC">City</label><select id="sfC">${sxOpts(M.cfg.cities,'','—')}</select></div></div>
     <div class="row"><div><label for="sfCt">Decision maker</label><input id="sfCt" dir="auto"></div><div><label for="sfO">Where did you find it?</label><select id="sfO">${sxOpts(M.cfg.sources,'Direct Sales')}</select></div></div>
+    ${G.length?`<label for="sfG">Campaign</label><select id="sfG">${sxOpts(G.map(g=>({u:g.id,name:g.name})),'','None')}</select>`:''}
     <label for="sfN">Notes</label><textarea id="sfN" rows="2" dir="auto"></textarea><div class="err sx-e" id="sfE"></div>
     <div class="mfoot"><button class="btn ghost" onclick="closeModal()">Cancel</button><span class="spacer"></span><button class="btn primary" id="sfB" onclick="sxSelfSave()">Check & add</button></div></div></div>`;
 }
 async function sxSelfSave(){
   const v=id=>$(id).value.trim(), done=sxBusy($('sfB'),'Checking...');
-  try{ await call('salesSelfAdd',{lead:{store:v('sfS'),phone:v('sfP'),url:v('sfU'),sector:v('sfSec'),platform:v('sfPl'),city:v('sfC'),contact:v('sfCt'),notes:v('sfN'),origin:v('sfO')}});
+  try{ await call('salesSelfAdd',{lead:{store:v('sfS'),phone:v('sfP'),url:v('sfU'),sector:v('sfSec'),platform:v('sfPl'),city:v('sfC'),contact:v('sfCt'),notes:v('sfN'),origin:v('sfO')},campaign:$('sfG')?$('sfG').value:''});
     closeModal(); toast('اتضاف ✓ وهيظهرلك في الطابور'); if(S.view==='slq') viewSxQueue(); }
   catch(e){ done(); $('sfE').textContent=e.message; }
 }
@@ -645,6 +647,12 @@ function sxSetRender(R){
     <label style="margin-top:12px">Documents required to create an order</label>
     <div class="sx-ppl" style="max-height:none">${Object.keys(R.docs||{}).map(k=>`<label class="check"><input type="checkbox" class="cfNd" value="${k}"${(C.need_docs||[]).indexOf(k)>=0?' checked':''}${dis}>${esc(R.docs[k])}</label>`).join('')}</div>
     <p class="muted" style="font-size:12.5px;margin-bottom:0">Services, packages and prices are in Sales → Catalog. VAT and payment templates come from Finance settings.</p>`,'How quotations get approved and what an order needs before it goes to Finance, the Account Manager and Ops.')}
+  ${card('cm','Commissions',`<div class="row"><div><label for="cfCe">Commission is earned when</label><select id="cfCe"${dis}><option value="won"${C.comm_earn!=='paid'?' selected':''}>The deal closes (order approved)</option><option value="paid"${C.comm_earn==='paid'?' selected':''}>The money is collected</option></select></div>
+      <div><label for="cfCc">If a client cancels or gets a refund</label><select id="cfCc"${dis}><option value="next"${C.comm_claw!=='none'?' selected':''}>Deduct it in the next month</option><option value="none"${C.comm_claw==='none'?' selected':''}>Don't deduct</option></select></div>
+      ${num('cfFx','1 SAR = ? EGP',C.fx_egp||13,'for plans paid in EGP')}</div>
+    <label style="margin-top:6px">Who approves commission before it's paid</label>
+    <div class="sx-ppl" style="max-height:none"><label class="check"><input type="checkbox" class="cfCa" value="sm"${(C.comm_appr||['sm','hr']).indexOf('sm')>=0?' checked':''}${dis}>Sales Manager</label><label class="check"><input type="checkbox" class="cfCa" value="hr"${(C.comm_appr||['sm','hr']).indexOf('hr')>=0?' checked':''}${dis}>HR</label></div>
+    <p class="muted" style="font-size:12.5px;margin-bottom:0">Then Finance marks it paid. Each person's salary, targets and rules are in Sales → Commissions → Plans. A rule can override "earned when".</p>`,'When commission counts, who approves it, and what happens on a cancellation')}
   ${card('mlists','Merchant lists',`<div class="sx-lists">${ta('sectors','Sectors')}${ta('platforms','Platforms')}${ta('cities','Cities')}${ta('services','Services / service lines')}${ta('sources','Income sources')}</div>`,'The choices in the merchant, upload and deal forms.')}
   ${card('reasons','Reasons & criteria',`<div class="sx-lists">${ta('skip_reasons','Skip reasons')}${ta('lost_reasons','Lost reasons')}${ta('reject_reasons','Meeting reject reasons')}${ta('qual_criteria','Qualified meeting criteria')}</div>`)}
   ${ed?`<div class="sx-save set-bar" id="sxBar"><span id="sxDirty"></span><div class="err sx-e" id="cfE" style="flex:1"></div><button class="btn primary" id="cfB" onclick="sxSetSave()">Save Sales settings</button></div>`:'<div class="muted">Only the Sales Manager can change these.</div>'}</div></div>`;
@@ -652,7 +660,7 @@ function sxSetRender(R){
   if(ed) ['input','change'].forEach(ev=>body.addEventListener(ev,e=>{ const c=e.target.closest('[data-s]'); if(!c) return; const b=document.querySelector(`.set-nav button[data-k="${c.dataset.s}"]`); if(b) b.classList.add('dirty'); $('sxBar').classList.add('dirty'); $('sxDirty').textContent='Unsaved changes'; }));
 }
 /* Sales Settings sections + collapsible cards: same look as main Settings */
-const SX_SECS=[['team','Team & targets','👥'],['queue','Queue rules','⏱'],['res','Call results','📞'],['stg','Pipeline stages','📈'],['qo','Quotes & orders','🧾'],['lists','Lists','📋']];
+const SX_SECS=[['team','Team & targets','👥'],['queue','Queue rules','⏱'],['res','Call results','📞'],['stg','Pipeline stages','📈'],['qo','Quotes & orders','🧾'],['cm','Commissions','💰'],['lists','Lists','📋']];
 function sxSecNow(){ const k=load('erp_sxsec'); return SX_SECS.some(x=>x[0]===k)?k:'team'; }
 function sxSecGo(k){
   store('erp_sxsec',k);
@@ -690,7 +698,7 @@ async function sxSetSave(){
   const v=id=>$(id).value, lines=k=>$('ls_'+k).value.split('\n').map(x=>x.trim()).filter(Boolean), csv=s=>String(s||'').split(',').map(x=>x.trim()).filter(Boolean);
   const team=[...document.querySelectorAll('.sxTm')].map(tr=>{ const q=c=>tr.querySelector('.tm_'+c); const o={u:q('u').value,kind:q('kind').value,on:q('on').checked,sectors:csv(q('sectors').value),platforms:csv(q('platforms').value)}; ['data','calls','co','self','fu','mtg','qual','deals','rev'].forEach(k=>{ o[k]=Number(q(k).value)||0; }); return o; }).filter(t=>t.u);
   const results=[...document.querySelectorAll('#sxRes tr[data-k]')].map(tr=>({k:tr.dataset.k,l:tr.querySelector('.rsL').value.trim(),act:tr.querySelector('.rsA').value,on:tr.querySelector('.rsO').checked,f:[...tr.querySelectorAll('.rsF:checked')].map(x=>x.value)}));
-  const cfg={max_disc:v('cfMd'),quote_days:v('cfQd'),fin_people:[...document.querySelectorAll('.cfFp:checked')].map(x=>x.value),need_docs:[...document.querySelectorAll('.cfNd:checked')].map(x=>x.value),team,results,stages:sxStgRead(),retry_h:v('cfR'),max_tries:v('cfM'),cool_days:v('cfCo'),own_days:v('cfO'),skip_max:v('cfSk'),meet_min:v('cfMm'),currency:v('cfCur'),auto_dist:$('cfAD').checked};
+  const cfg={max_disc:v('cfMd'),quote_days:v('cfQd'),fin_people:[...document.querySelectorAll('.cfFp:checked')].map(x=>x.value),need_docs:[...document.querySelectorAll('.cfNd:checked')].map(x=>x.value),comm_earn:v('cfCe'),comm_claw:v('cfCc'),fx_egp:v('cfFx'),comm_appr:[...document.querySelectorAll('.cfCa:checked')].map(x=>x.value),team,results,stages:sxStgRead(),retry_h:v('cfR'),max_tries:v('cfM'),cool_days:v('cfCo'),own_days:v('cfO'),skip_max:v('cfSk'),meet_min:v('cfMm'),currency:v('cfCur'),auto_dist:$('cfAD').checked};
   ['sectors','platforms','cities','services','sources','skip_reasons','lost_reasons','reject_reasons','qual_criteria'].forEach(k=>{ cfg[k]=lines(k); });
   const done=sxBusy($('cfB'),'Saving...');
   try{ const R=await call('salesCfgSave',{cfg}); S.cache.sxs=R; S.sx.meta=null; done(); toast('اتحفظت إعدادات المبيعات ✓'); sxSetRender(R); refreshMe&&refreshMe(); }
