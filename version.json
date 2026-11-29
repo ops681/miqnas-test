@@ -1,5 +1,5 @@
 {
- "v": "2026-11-29.2",
+ "v": "2026-11-29.3",
  "css": [
   "core/styles.css",
   "modules/briefs/briefs.css",
@@ -59,6 +59,7 @@
   "modules/people/hrcodes.js",
   "modules/sales/sales.js",
   "modules/sales/sales2.js",
+  "modules/sales/sales3.js",
   "core/start.js"
  ]
 }
