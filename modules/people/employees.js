@@ -49,6 +49,7 @@ async function editUser(un){
     <select id="fL"><option value="">— No team leader —</option>${tlList.map(x=>`<option value="${esc(x.username)}"${u.teamLeader===x.username?' selected':''}>${esc(x.name)}${x.job?' · '+esc(x.job):''}</option>`).join('')}</select>
     <label>Lines <span class="muted" style="font-weight:400;font-size:12px">· which business lines they work in</span></label>
     <div style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:6px">${LINES.map(l=>`<label class="check" style="margin:0"><input type="checkbox" class="fLn" value="${l}"${uL.indexOf(l)>=0?' checked':''}>${l}</label>`).join('')}</div>
+    ${un&&u.devLimit&&u.canManage!==false&&!hasP(u,'system.admin')&&un!==S.user.username?`<label for="fDv">Devices <span class="muted" style="font-weight:400;font-size:12px">· how many devices they can stay signed in on at the same time</span></label><select id="fDv"><option value="1"${u.devLimit<2?' selected':''}>1 device</option><option value="2"${u.devLimit>1?' selected':''}>2 devices (laptops, phone, any mix)</option></select>`:''}
     <label class="check"><input type="checkbox" id="fX" ${u.seeAccess?'checked':''}>Sees the Access section in briefs <span class="muted" style="font-weight:400;font-size:12px">(if their role doesn't already)</span></label>
     <div class="err" id="fE"></div>
     <div class="mfoot"><button class="btn primary" id="fS">${un?'Save':'Create'}</button><button class="btn" onclick="closeModal()">Cancel</button></div>
@@ -62,6 +63,7 @@ async function editUser(un){
     if(!un) data.password=$('fP').value;
     try{
       await call('saveUser',{isNew:!un,user:data});
+      if($('fDv') && Number($('fDv').value)!==(u.devLimit>1?2:1)){ await call('deviceLimit',{username:un,n:Number($('fDv').value)}); S.cache.devices=null; }
       if(typeof hrcForget==='function') hrcForget();
       if(!un){ showCreds(data.name,data.username,data.password); } else { closeModal(); toast('اتحفظ ✓'); }
       refreshUsers();
