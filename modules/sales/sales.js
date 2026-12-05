@@ -221,16 +221,16 @@ function viewSxPipe(){
 }
 function sxPipeRender(D){
   const M=S.sx.meta, tab=S.sx.pipeTab, now=Date.now();
-  const openD=D.opps.filter(o=>o.stage!=='Closed-Won'&&M.outcomes.indexOf(o.stage)<0), today=new Date().toISOString().slice(0,10);
+  const DF=sxDfMine(D), me=S.user.username, mineO=D.opps.filter(o=>o.owner===me||!o.owner), QO=mineO.filter(o=>o.step==='quote'), DO=D.opps.filter(o=>o.step==='deal');
   const lateM=D.meetings.filter(x=>(x.status==='pending'||x.status==='accepted')&&x.date&&new Date(x.date+'T'+(x.time||'23:59')+':00').getTime()<now).length;
-  const DF=sxDfMine(D);
-  const tabs=[['fu','Follow-ups',D.followups.length+DF.length,'📞',D.followups.filter(m=>m.nextAt&&m.nextAt<now).length+DF.filter(o=>o.fu<now).length],['meet','Meetings',D.meetings.length,'📅',lateM],['deals','Deals',openD.length,'💼',openD.filter(o=>o.close&&o.close<today).length],['leads','All my leads',D.leads.length,'📋',0]];
+  const tabs=[['fu','Follow-ups',D.followups.length+DF.filter(o=>o.step==='fu').length,'📞',D.followups.filter(m=>m.nextAt&&m.nextAt<now).length+DF.filter(o=>o.step==='fu'&&o.fu<now).length],['quote','Quotations',QO.length,'🧾',QO.filter(o=>o.fu&&o.fu<now).length],['meet','Meetings',D.meetings.length,'📅',lateM],['deals','Deals',DO.length,'💼',0],['leads','All my leads',D.leads.length,'📋',0]];
   let body='';
   if(tab==='deals'){
-    const cols=M.cfg.stages.map(s=>s.n).concat(M.outcomes);
-    body=D.opps.length?`<div class="sx-kan">${cols.map(c=>{ const L=D.opps.filter(o=>o.stage===c); if(!L.length&&M.outcomes.indexOf(c)>=0) return ''; return `<div class="sx-col"><div class="sx-colh"><b>${esc(c)}</b><span>${L.length}${L.length?' · '+sxMoney(L.reduce((a,o)=>a+o.value,0)):''}</span></div>${L.map(o=>`<button class="sx-card" onclick="sxOpp('${esc(o.id)}')"><b dir="auto">${bd(o.store)}</b><span>${o.value?sxMoney(o.value,o.cur):'No value yet'}</span>${o.close?`<small class="muted">Close ${fmtD(o.close)}</small>`:''}${o.teleName?`<small class="muted">Booked by ${esc(o.teleName)}</small>`:''}${o.fuOpen&&o.fu?(w=>`<span class="pill ${w.c}" style="margin-top:6px;align-self:flex-start;font-size:11.5px">📞 ${esc(w.t)}</span>`)(sxDfWhen(o.fu)):''}</button>`).join('')}</div>`; }).join('')}</div>`:`<div class="card empty"><b>No deals yet</b>A deal opens by itself when a meeting is marked qualified, or from Merchant 360 → + Deal.</div>`;
+    body=`<div class="card flush">${DO.length?DO.map(sxDealRow).join(''):`<div class="empty"><b>No deals yet</b>A deal shows here when the client accepts a quotation and you create the order.</div>`}</div>`;
+  } else if(tab==='quote'){
+    body=`<div class="card flush">${QO.length?QO.slice().sort((a,b)=>(a.fu||9e15)-(b.fu||9e15)).map(sxDfRow).join(''):`<div class="empty"><b>No quotations out</b>Open a follow-up and press 🧾 Make quotation.</div>`}</div>`;
   } else if(tab==='fu'){
-    const FL=D.followups.map(m=>({at:m.nextAt||0,h:null,m})).concat(DF.map(o=>({at:o.fu,h:sxDfRow(o)}))).sort((a,b)=>a.at-b.at);
+    const FL=D.followups.map(m=>({at:m.nextAt||0,h:null,m})).concat(DF.filter(o=>o.step==='fu').map(o=>({at:o.fu,h:sxDfRow(o)}))).sort((a,b)=>a.at-b.at);
     body=`<div class="card flush">${FL.length?FL.map(x=>x.h||(m=>`<button class="al" onclick="sxOpen('${esc(m.id)}')"><span class="tx"><b dir="auto">${bd(m.store)}</b><span>${esc(sxResName(m.lastRes))} · last ${sxDT(m.lastAt)}</span></span><span class="pill ${m.nextAt&&m.nextAt<now?'p-bad':'p-prog'}">${m.nextAt?sxDT(m.nextAt):'—'}</span></button>`)(x.m)).join(''):`<div class="empty"><b>No follow-ups</b>They come back in your queue on their date by themselves.</div>`}</div>`;
   } else if(tab==='meet'){
     body=`<div class="card flush">${D.meetings.length?D.meetings.map(sxMtRow).join(''):`<div class="empty"><b>No meetings</b></div>`}</div>`;
@@ -243,47 +243,7 @@ async function sxPipeReload(){ try{ const r=await call('salesMine'); S.cache.sxp
 
 /* ----- Deal (Opportunity) ----- */
 function sxOppFind(id){ const all=[].concat((S.cache.sxp||{}).opps||[],(S.sx.m360||{}).opps||[]); return all.find(o=>o.id===id); }
-async function sxOpp(id,o){
-  let M; try{ M=await sxMeta(); }catch(e){ return sxErr(e); }
-  o=o||sxOppFind(id);
-  if(!o){ try{ S.cache.sxp=await call('salesMine'); }catch(e){} o=sxOppFind(id); }
-  if(!o) return toast('الفرصة دي مش موجودة');
-  S.sx.opp=o; const d=o.data||{};
-  const st=M.cfg.stages.map(s=>s.n), ix=st.indexOf(o.stage), nxt=ix>=0&&ix<st.length-1?st[ix+1]:'';
-  $('modalRoot').innerHTML=`<div class="modal" onclick="if(event.target===this)closeModal()"><div class="card" style="max-width:720px">
-    <div style="display:flex;gap:10px;align-items:flex-start"><div style="flex:1"><h2 style="margin:0" dir="auto">${bd(o.store)}</h2><div class="muted" style="margin-top:4px">${esc(o.ownerName)} · ${esc(o.stage)} · ${o.prob}% likely</div></div><button class="btn small ghost" onclick="sxOpen('${esc(o.m)}')">Merchant 360</button><button class="iconbtn" onclick="closeModal()" aria-label="Close">✕</button></div>
-    ${sxDfBox(o)}
-    <div class="sx-steps">${st.map((s,i)=>`<span class="${i<ix||o.stage==='Closed-Won'?'done':i===ix?'on':''}">${esc(s)}</span>`).join('')}</div>
-    <div class="row"><div><label for="opV">Deal value</label><input id="opV" type="number" min="0" value="${o.value||''}"></div><div><label for="opC">Currency</label><select id="opC">${sxOpts(['SAR','EGP','USD'],o.cur)}</select></div><div><label for="opCl">Expected close</label><input id="opCl" type="date" value="${esc(o.close||'')}"></div></div>
-    <label>Services</label><div class="sx-ppl" style="max-height:none">${M.cfg.services.map(s=>`<label class="check"><input type="checkbox" class="opSv" value="${esc(s)}"${o.services.indexOf(s)>=0?' checked':''}>${esc(s)}</label>`).join('')}</div>
-    <label for="opN">Customer need</label><input id="opN" dir="auto" value="${esc(d.need||'')}">
-    <div class="row"><div><label for="opA">Pre-Sales Audit link <span class="muted" style="font-weight:400">· Google Doc / Slides</span></label><input id="opA" value="${esc(d.audit||'')}" placeholder="https://"></div><div><label for="opQ">Quotation link</label><input id="opQ" value="${esc(d.quote||'')}" placeholder="https://"></div></div>
-    <div class="row"><div><label for="opK">Contract link</label><input id="opK" value="${esc(d.contract||'')}" placeholder="https://"></div><div><label for="opP">Amount paid</label><input id="opP" type="number" min="0" value="${d.paid||''}"></div></div>
-    <label for="opNo">Notes</label><textarea id="opNo" rows="2" dir="auto">${esc(d.notes||'')}</textarea>
-    <div style="display:flex;gap:8px;align-items:center;margin:14px 0 6px"><h3 style="margin:0;flex:1">Quotations</h3>${o.stage!=='Closed-Won'?`<button class="btn small" onclick="sxQtEdit('${esc(o.id)}')">+ New quotation</button>`:''}</div><div id="opQs"><div class="muted" style="font-size:12.5px">Loading...</div></div>
-    <div class="err sx-e" id="opE"></div>
-    <div class="mfoot" style="flex-wrap:wrap"><button class="btn" id="opSB" onclick="sxOppSave()">Save</button><span class="spacer"></span>
-      ${o.stage!=='Closed-Won'?`<select id="opSt" style="width:auto">${st.concat(M.outcomes).filter(s=>s!==o.stage).map(s=>`<option${s===nxt?' selected':''}>${esc(s)}</option>`).join('')}</select><button class="btn primary" id="opMB" onclick="sxOppMove()">Move</button>`:'<span class="pill p-in">Won 🎉</span>'}</div>
-    <div id="opLost" class="hidden" style="margin-top:8px"><label for="opLR">Why did we lose it?</label><select id="opLR">${sxOpts(M.cfg.lost_reasons,'','Pick a reason')}</select></div>
-    ${o.hist&&o.hist.length?`<details class="sx-hist" style="margin-top:12px"><summary>Stage history</summary>${o.hist.map(h=>`<div class="sx-hr"><span class="muted">${sxDT(h.at)}</span><b>${esc(h.f?h.f+' → ':'')}${esc(h.s)}</b><span>${esc(h.u)}</span></div>`).join('')}</details>`:''}
-  </div></div>`;
-  const sel=$('opSt'); if(sel) sel.onchange=()=>$('opLost').classList.toggle('hidden',sel.value!=='Closed-Lost');
-  sxOppQuotes(o.id);
-}
-function sxOppRead(){ return {id:S.sx.opp.id,value:Number($('opV').value)||0,cur:$('opC').value,close:$('opCl').value,services:[...document.querySelectorAll('.opSv:checked')].map(x=>x.value),need:$('opN').value,audit:$('opA').value.trim(),quote:$('opQ').value.trim(),contract:$('opK').value.trim(),paid:Number($('opP').value)||0,notes:$('opNo').value}; }
-async function sxOppSave(silent){
-  const done=sxBusy($('opSB'),'Saving...');
-  try{ const o=await call('salesOppSave',{opp:sxOppRead()}); S.sx.opp=o; done(); if(!silent){ toast('اتحفظ ✓'); sxOpp(o.id,o); } sxPipeReload(); return o; }catch(e){ done(); $('opE').textContent=e.message; throw e; }
-}
-async function sxOppMove(){
-  const stage=$('opSt').value, lost=$('opLR')?$('opLR').value:'';
-  if(stage==='Closed-Lost'&&!lost){ $('opLost').classList.remove('hidden'); $('opE').textContent='اختار سبب الخسارة'; return; }
-  try{ await sxOppSave(true); }catch(e){ return; }
-  const done=sxBusy($('opMB'));
-  try{ const o=await call('salesOppStage',{id:S.sx.opp.id,stage,lost}); toast(stage==='Closed-Won'?'🎉 مبروك! الصفقة اتقفلت':'اتنقلت لـ '+stage+' ✓'); S.cache.sxh=null; sxPipeReload(); sxOpp(o.id,o); }
-  catch(e){ done(); $('opE').textContent=e.message; }
-}
-
+/* sxOpp (كارت الصفقة البسيط) في sales5.js */
 /* ================= Sales Meetings ================= */
 function viewSxMeet(opts){
   setTop('Sales Meetings','Booked → Accepted → Held → Qualified');
@@ -382,8 +342,8 @@ function sxM360(D){
     <div class="sx-info">${[['Found by',m.foundName,'found_by'],['With now',m.ownerName,''],['Telesales',m.teleName,'tele'],['Sales',m.salesName,'sales']].map(x=>`<div><span>${x[0]}</span><b>${esc(x[1]||'—')}${D.mgr&&x[2]?` <button class="btn small ghost" style="padding:1px 7px" onclick="sxAttrib('${x[2]}')">change</button>`:''}</b></div>`).join('')}</div>
     <div style="display:flex;gap:8px;align-items:center;margin:16px 0 6px"><h3 style="margin:0;flex:1">Meetings</h3>${(F.work||F.mgr)&&m.status!=='dnc'?`<button class="btn small" onclick="sxBook('${esc(m.id)}')">+ Meeting</button>`:''}</div>
     <div class="sx-list">${D.meetings.length?D.meetings.map(x=>sxMtRow(Object.assign({store:m.store},x))).join(''):'<div class="empty" style="padding:14px">No meetings</div>'}</div>
-    <div style="display:flex;gap:8px;align-items:center;margin:16px 0 6px"><h3 style="margin:0;flex:1">Deals</h3>${(F.work||F.mgr)&&m.status!=='dnc'?`<button class="btn small" onclick="sxOppNew('${esc(m.id)}')">+ Deal</button>`:''}</div>
-    <div class="sx-list">${D.opps.length?D.opps.map(o=>`<button class="al" onclick="sxOpp('${esc(o.id)}')"><span class="tx"><b>${esc(o.stage)}</b><span>${esc(o.ownerName)} · ${o.value?sxMoney(o.value,o.cur):'no value'}${o.services.length?' · '+esc(o.services.join(', ')):''}</span></span><span class="pill ${o.stage==='Closed-Won'?'p-in':o.stage==='Closed-Lost'?'p-bad':'p-prog'}">${o.prob}%</span></button>`).join(''):'<div class="empty" style="padding:14px">No deals</div>'}</div>
+    <div style="display:flex;gap:8px;align-items:center;margin:16px 0 6px"><h3 style="margin:0;flex:1">Deals</h3>${(F.work||F.mgr)&&m.status!=='dnc'?`<button class="btn small" onclick="sxOppNew('${esc(m.id)}')">+ Follow-up</button>`:''}</div>
+    <div class="sx-list">${D.opps.length?D.opps.map(o=>`<button class="al" onclick="sxOpp('${esc(o.id)}')"><span class="tx"><b>${esc(SX_STEP[o.step]?SX_STEP[o.step][0]:o.stage)}</b><span>${esc(o.ownerName)} · ${o.value?sxMoney(o.value,o.cur):'no quotation yet'}</span></span>${sxStepPill(o)}</button>`).join(''):'<div class="empty" style="padding:14px">No deals</div>'}</div>
     ${sxM360Money(D)}
     ${D.projects.length?`<h3 style="margin:16px 0 6px">Projects with us</h3><div class="sx-list">${D.projects.map(p=>`<button class="al" onclick="closeModal();go('projects');setTimeout(()=>{try{viewProject('${esc(p.id)}')}catch(e){}},300)"><span class="tx"><b dir="auto">${bd(p.client)}</b><span>${esc(p.type)} · since ${fmtD(p.start)}</span></span><span class="pill p-out">${esc(p.status)}</span></button>`).join('')}</div>`:''}
     <h3 style="margin:16px 0 6px">History</h3><div class="sx-hist open">${D.history.map(sxHistRow).join('')||'<div class="muted">Nothing yet</div>'}</div>
@@ -417,13 +377,13 @@ async function sxAttribSave(field){
 }
 async function sxOppNew(mid){
   const M=S.sx.meta;
-  $('m3Edit').innerHTML=`<div class="sx-book"><b>New deal</b><div class="row"><div><label for="onV">Value</label><input id="onV" type="number" min="0"></div><div><label for="onN">Need</label><input id="onN" dir="auto"></div></div>
+  $('m3Edit').innerHTML=`<div class="sx-book"><b>New follow-up</b><div class="row"><div><label for="onN">What does the client need?</label><input id="onN" dir="auto"></div></div>
     <div class="err sx-e" id="onE"></div><div class="mfoot"><button class="btn ghost small" onclick="$('m3Edit').innerHTML=''">Cancel</button><span class="spacer"></span><button class="btn primary small" id="onB" onclick="sxOppNewSave('${esc(mid)}')">Create</button></div></div>`;
   $('m3Edit').scrollIntoView({block:'nearest'});
 }
 async function sxOppNewSave(mid){
   const done=sxBusy($('onB'));
-  try{ const o=await call('salesOppSave',{opp:{m:mid,value:Number($('onV').value)||0,need:$('onN').value}}); sxPipeReload(); sxOpp(o.id,o); }catch(e){ done(); $('onE').textContent=e.message; }
+  try{ const o=await call('salesOppSave',{opp:{m:mid,need:$('onN').value}}); sxPipeReload(); sxOpp(o.id,o); }catch(e){ done(); $('onE').textContent=e.message; }
 }
 
 /* ================= Data Center ================= */
@@ -653,7 +613,9 @@ function sxSetRender(R){
   ${card('res','Call results',`<div class="tbl-wrap"><table id="sxRes" style="min-width:900px"><tr><th>Name</th><th>What it does</th><th>Asks for</th><th>On</th></tr>
     ${C.results.map((r,i)=>`<tr data-k="${esc(r.k)}"><td><input class="rsL" value="${esc(r.l)}"${dis}></td><td><select class="rsA" style="min-width:200px"${dis}>${Object.keys(R.acts).map(a=>`<option value="${a}"${r.act===a?' selected':''}>${esc(R.acts[a])}</option>`).join('')}</select></td>
       <td>${Object.keys(R.fields).map(f=>`<label class="check" style="display:inline-flex;margin-right:8px"><input type="checkbox" class="rsF" value="${f}"${(r.f||[]).indexOf(f)>=0?' checked':''}${dis}>${esc(R.fields[f])}</label>`).join('')}</td><td><input type="checkbox" class="rsO"${r.on!==false?' checked':''}${dis}></td></tr>`).join('')}</table></div>`,'The buttons the team sees after each call. What each one does is fixed; the name, fields and on/off are yours.')}
-  ${card('stg','Pipeline stages & gates',`<div id="sxStg">${sxStgHtml(C.stages,R,dis)}</div>${ed?`<button class="btn small" style="margin-top:8px" onclick="sxStgAdd()">+ Add stage</button>`:''}`,'A deal can only move to a stage when everything that stage (and the ones before it) needs is filled in. The last stage must be Closed-Won. Closed-Lost, On Hold and Nurturing are always there.')}
+  ${card('fu','Follow-ups',`<div class="row">${num('cfFuP','Before the quotation: follow up every (days)',C.fu_pre==null?1:C.fu_pre,'0 = no limit')}${num('cfFuQ','After the quotation is sent: every (days)',C.fu_quote==null?2:C.fu_quote,'0 = no limit')}</div>
+    <p class="muted" style="font-size:12.5px;margin-bottom:0">The seller's steps: Follow-up → Quotation → Deal. A deal opens by itself from a qualified meeting, moves to Quotation when the quotation is sent, and becomes a Deal when the order is created.</p>`,'How often a seller must follow up on a deal')}
+  ${'' && card('stg','Pipeline stages & gates',`<div id="sxStg">${sxStgHtml(C.stages,R,dis)}</div>${ed?`<button class="btn small" style="margin-top:8px" onclick="sxStgAdd()">+ Add stage</button>`:''}`,'A deal can only move to a stage when everything that stage (and the ones before it) needs is filled in. The last stage must be Closed-Won. Closed-Lost, On Hold and Nurturing are always there.')}
   ${card('qo','Quotes & orders',`<div class="row">${num('cfMd','Max discount without approval (%)',C.max_disc==null?10:C.max_disc,'more goes to the Sales Manager')}${num('cfQd','Quotation valid for (days)',C.quote_days||14)}</div>
     <label>Finance reviewers <span class="muted" style="font-weight:400;font-size:12px">· check payments in the order approval (people with the Finance permission are always included)</span></label>
     <div class="sx-ppl">${R.people.map(x=>`<label class="check"><input type="checkbox" class="cfFp" value="${esc(x.u)}"${(C.fin_people||[]).indexOf(x.u)>=0?' checked':''}${dis}>${esc(x.name)}</label>`).join('')}</div>
@@ -681,7 +643,7 @@ function sxSetRender(R){
   if(ed) ['input','change'].forEach(ev=>body.addEventListener(ev,e=>{ const c=e.target.closest('[data-s]'); if(!c) return; const b=document.querySelector(`.set-nav button[data-k="${c.dataset.s}"]`); if(b) b.classList.add('dirty'); $('sxBar').classList.add('dirty'); $('sxDirty').textContent='Unsaved changes'; }));
 }
 /* Sales Settings sections + collapsible cards: same look as main Settings */
-const SX_SECS=[['team','Team & targets','👥'],['queue','Queue rules','⏱'],['res','Call results','📞'],['stg','Pipeline stages','📈'],['qo','Quotes & orders','🧾'],['cm','Commissions','💰'],['ar','Arena','🏟'],['lists','Lists','📋']];
+const SX_SECS=[['team','Team & targets','👥'],['queue','Queue rules','⏱'],['res','Call results','📞'],['fu','Follow-ups','🔁'],['qo','Quotes & orders','🧾'],['cm','Commissions','💰'],['ar','Arena','🏟'],['lists','Lists','📋']];
 function sxSecNow(){ const k=load('erp_sxsec'); return SX_SECS.some(x=>x[0]===k)?k:'team'; }
 function sxSecGo(k){
   store('erp_sxsec',k);
@@ -720,7 +682,7 @@ async function sxSetSave(){
   const v=id=>$(id).value, lines=k=>$('ls_'+k).value.split('\n').map(x=>x.trim()).filter(Boolean), csv=s=>String(s||'').split(',').map(x=>x.trim()).filter(Boolean);
   const team=[...document.querySelectorAll('.sxTm')].map(tr=>{ const q=c=>tr.querySelector('.tm_'+c); const o={u:q('u').value,kind:q('kind').value,on:q('on').checked,sectors:csv(q('sectors').value),platforms:csv(q('platforms').value)}; ['data','calls','co','self','fu','mtg','qual','deals','rev'].forEach(k=>{ o[k]=Number(q(k).value)||0; }); return o; }).filter(t=>t.u);
   const results=[...document.querySelectorAll('#sxRes tr[data-k]')].map(tr=>({k:tr.dataset.k,l:tr.querySelector('.rsL').value.trim(),act:tr.querySelector('.rsA').value,on:tr.querySelector('.rsO').checked,f:[...tr.querySelectorAll('.rsF:checked')].map(x=>x.value)}));
-  const cfg={max_disc:v('cfMd'),quote_days:v('cfQd'),fin_people:[...document.querySelectorAll('.cfFp:checked')].map(x=>x.value),need_docs:[...document.querySelectorAll('.cfNd:checked')].map(x=>x.value),comm_earn:v('cfCe'),comm_claw:v('cfCc'),fx_egp:v('cfFx'),comm_appr:[...document.querySelectorAll('.cfCa:checked')].map(x=>x.value),arena_on:$('cfAo').checked,arena_amounts:$('cfAm').checked,arena_cele:v('cfAc'),arena_min_q:v('cfAq'),arena_awards:[...document.querySelectorAll('.cfAw:checked')].map(x=>x.value),arena_names:sxAwNames(),arena_custom:sxAwCustom(),team,results,stages:sxStgRead(),retry_h:v('cfR'),max_tries:v('cfM'),cool_days:v('cfCo'),own_days:v('cfO'),skip_max:v('cfSk'),meet_min:v('cfMm'),currency:v('cfCur'),auto_dist:$('cfAD').checked};
+  const cfg={max_disc:v('cfMd'),quote_days:v('cfQd'),fin_people:[...document.querySelectorAll('.cfFp:checked')].map(x=>x.value),need_docs:[...document.querySelectorAll('.cfNd:checked')].map(x=>x.value),comm_earn:v('cfCe'),comm_claw:v('cfCc'),fx_egp:v('cfFx'),comm_appr:[...document.querySelectorAll('.cfCa:checked')].map(x=>x.value),arena_on:$('cfAo').checked,arena_amounts:$('cfAm').checked,arena_cele:v('cfAc'),arena_min_q:v('cfAq'),arena_awards:[...document.querySelectorAll('.cfAw:checked')].map(x=>x.value),arena_names:sxAwNames(),arena_custom:sxAwCustom(),team,results,fu_pre:v('cfFuP'),fu_quote:v('cfFuQ'),retry_h:v('cfR'),max_tries:v('cfM'),cool_days:v('cfCo'),own_days:v('cfO'),skip_max:v('cfSk'),meet_min:v('cfMm'),currency:v('cfCur'),auto_dist:$('cfAD').checked};
   ['sectors','platforms','cities','services','sources','skip_reasons','lost_reasons','reject_reasons','qual_criteria'].forEach(k=>{ cfg[k]=lines(k); });
   const done=sxBusy($('cfB'),'Saving...');
   try{ const R=await call('salesCfgSave',{cfg}); S.cache.sxs=R; S.sx.meta=null; done(); toast('اتحفظت إعدادات المبيعات ✓'); sxSetRender(R); refreshMe&&refreshMe(); }
