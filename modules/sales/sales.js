@@ -113,10 +113,10 @@ function sxQStrip(r){
 }
 function sxQRender(r){
   S.sx.cur=r.lead; S.sx.res='';
-  if(!r.lead){ $('main').innerHTML=sxQStrip(r)+`<div class="card" style="text-align:center;padding:40px 20px"><div style="font-size:40px">🎉</div><h2 style="margin:8px 0">Your queue is empty</h2><p class="muted">${r.queue.later?r.queue.later+' leads come back later (retries and follow-ups).':'Ask the Sales Manager for more data, or add a lead you found.'}</p><button class="btn" onclick="sxSelfAdd()">+ Lead I found</button></div>`; return; }
+  if(!r.lead){ $('main').innerHTML=sxQStrip(r)+sxDfQueue(r)+`<div class="card" style="text-align:center;padding:40px 20px"><div style="font-size:40px">🎉</div><h2 style="margin:8px 0">Your queue is empty</h2><p class="muted">${r.queue.later?r.queue.later+' leads come back later (retries and follow-ups).':'Ask the Sales Manager for more data, or add a lead you found.'}</p><button class="btn" onclick="sxSelfAdd()">+ Lead I found</button></div>`; return; }
   const L=r.lead, M=S.sx.meta, wa=L.phone?String(L.phone).replace(/\D/g,''):'';
   const R=M.cfg.results.filter(x=>x.on!==false);
-  $('main').innerHTML=sxQStrip(r)+`
+  $('main').innerHTML=sxQStrip(r)+sxDfQueue(r)+`
   <div class="sx-lead card">
     <div class="sx-lh"><div style="flex:1;min-width:0"><h2 dir="auto">${bd(L.store)}</h2>
       <div class="sx-tags">${sxSt(L.status)}${L.sector?`<span class="pill p-out">${esc(L.sector)}</span>`:''}${L.platform?`<span class="pill p-out">${esc(L.platform)}</span>`:''}${L.city?`<span class="pill p-out">${esc(L.city)}</span>`:''}${L.source==='self'?'<span class="pill p-yel">Found by you</span>':''}${L.attempts?`<span class="pill p-run">Try ${L.attempts+1}</span>`:''}${L.lastRes?`<span class="muted" style="font-size:12.5px">Last: ${esc(sxResName(L.lastRes))} · ${sxDT(L.lastAt)}</span>`:''}</div></div>
@@ -136,10 +136,10 @@ function sxQRender(r){
   </div>`;
 }
 function sxResName(k){ const r=((S.sx.meta||{}).cfg||{results:[]}).results.find(x=>x.k===k); return r?r.l:k; }
-const SX_KIND={call:'Call',skip:'Skipped',assign:'Assigned',reassign:'Reassigned',recycle:'Back to pool',meeting:'Meeting',mstatus:'Meeting update',opp:'Deal',stage:'Deal stage',edit:'Edited',import:'Approved from batch',self_add:'Added as self-generated',self_dup:'Tried to add as self-generated',attrib:'Attribution changed'};
+const SX_KIND={fu:'Deal follow-up',call:'Call',skip:'Skipped',assign:'Assigned',reassign:'Reassigned',recycle:'Back to pool',meeting:'Meeting',mstatus:'Meeting update',opp:'Deal',stage:'Deal stage',edit:'Edited',import:'Approved from batch',self_add:'Added as self-generated',self_dup:'Tried to add as self-generated',attrib:'Attribution changed'};
 function sxHistRow(h){
   const d=h.data||{}, extra=[d.need&&'Need: '+d.need,d.service&&'Service: '+d.service,d.next&&'Next: '+d.next,d.when&&'Follow-up: '+d.when].filter(Boolean).join(' · ');
-  return `<div class="sx-hr"><span class="muted">${sxDT(h.at)}</span><b>${esc(SX_KIND[h.kind]||h.kind)}${h.kind==='call'?': '+esc(sxResName(h.res)):h.kind==='mstatus'?': '+esc((S.sx.meta&&S.sx.meta.mtStatus[h.res])||h.res):h.res&&(h.kind==='stage'||h.kind==='opp')?': '+esc(h.res):''}</b><span>${esc(h.name)}</span>${h.note||extra?`<div class="muted" dir="auto">${bd([h.note,extra].filter(Boolean).join(' · '))}</div>`:''}</div>`;
+  return `<div class="sx-hr"><span class="muted">${sxDT(h.at)}</span><b>${esc(SX_KIND[h.kind]||h.kind)}${h.kind==='call'?': '+esc(sxResName(h.res)):h.kind==='mstatus'?': '+esc((S.sx.meta&&S.sx.meta.mtStatus[h.res])||h.res):h.res&&(h.kind==='stage'||h.kind==='opp'||h.kind==='fu')?': '+esc(h.res):''}</b><span>${esc(h.name)}</span>${h.note||extra?`<div class="muted" dir="auto">${bd([h.note,extra].filter(Boolean).join(' · '))}</div>`:''}</div>`;
 }
 function sxPick(k){
   const M=S.sx.meta, r=M.cfg.results.find(x=>x.k===k); if(!r) return; S.sx.res=k;
@@ -223,13 +223,15 @@ function sxPipeRender(D){
   const M=S.sx.meta, tab=S.sx.pipeTab, now=Date.now();
   const openD=D.opps.filter(o=>o.stage!=='Closed-Won'&&M.outcomes.indexOf(o.stage)<0), today=new Date().toISOString().slice(0,10);
   const lateM=D.meetings.filter(x=>(x.status==='pending'||x.status==='accepted')&&x.date&&new Date(x.date+'T'+(x.time||'23:59')+':00').getTime()<now).length;
-  const tabs=[['fu','Follow-ups',D.followups.length,'📞',D.followups.filter(m=>m.nextAt&&m.nextAt<now).length],['meet','Meetings',D.meetings.length,'📅',lateM],['deals','Deals',openD.length,'💼',openD.filter(o=>o.close&&o.close<today).length],['leads','All my leads',D.leads.length,'📋',0]];
+  const DF=sxDfMine(D);
+  const tabs=[['fu','Follow-ups',D.followups.length+DF.length,'📞',D.followups.filter(m=>m.nextAt&&m.nextAt<now).length+DF.filter(o=>o.fu<now).length],['meet','Meetings',D.meetings.length,'📅',lateM],['deals','Deals',openD.length,'💼',openD.filter(o=>o.close&&o.close<today).length],['leads','All my leads',D.leads.length,'📋',0]];
   let body='';
   if(tab==='deals'){
     const cols=M.cfg.stages.map(s=>s.n).concat(M.outcomes);
-    body=D.opps.length?`<div class="sx-kan">${cols.map(c=>{ const L=D.opps.filter(o=>o.stage===c); if(!L.length&&M.outcomes.indexOf(c)>=0) return ''; return `<div class="sx-col"><div class="sx-colh"><b>${esc(c)}</b><span>${L.length}${L.length?' · '+sxMoney(L.reduce((a,o)=>a+o.value,0)):''}</span></div>${L.map(o=>`<button class="sx-card" onclick="sxOpp('${esc(o.id)}')"><b dir="auto">${bd(o.store)}</b><span>${o.value?sxMoney(o.value,o.cur):'No value yet'}</span>${o.close?`<small class="muted">Close ${fmtD(o.close)}</small>`:''}${o.teleName?`<small class="muted">Booked by ${esc(o.teleName)}</small>`:''}</button>`).join('')}</div>`; }).join('')}</div>`:`<div class="card empty"><b>No deals yet</b>A deal opens by itself when a meeting is marked qualified, or from Merchant 360 → + Deal.</div>`;
+    body=D.opps.length?`<div class="sx-kan">${cols.map(c=>{ const L=D.opps.filter(o=>o.stage===c); if(!L.length&&M.outcomes.indexOf(c)>=0) return ''; return `<div class="sx-col"><div class="sx-colh"><b>${esc(c)}</b><span>${L.length}${L.length?' · '+sxMoney(L.reduce((a,o)=>a+o.value,0)):''}</span></div>${L.map(o=>`<button class="sx-card" onclick="sxOpp('${esc(o.id)}')"><b dir="auto">${bd(o.store)}</b><span>${o.value?sxMoney(o.value,o.cur):'No value yet'}</span>${o.close?`<small class="muted">Close ${fmtD(o.close)}</small>`:''}${o.teleName?`<small class="muted">Booked by ${esc(o.teleName)}</small>`:''}${o.fuOpen&&o.fu?(w=>`<span class="pill ${w.c}" style="margin-top:6px;align-self:flex-start;font-size:11.5px">📞 ${esc(w.t)}</span>`)(sxDfWhen(o.fu)):''}</button>`).join('')}</div>`; }).join('')}</div>`:`<div class="card empty"><b>No deals yet</b>A deal opens by itself when a meeting is marked qualified, or from Merchant 360 → + Deal.</div>`;
   } else if(tab==='fu'){
-    body=`<div class="card flush">${D.followups.length?D.followups.map(m=>`<button class="al" onclick="sxOpen('${esc(m.id)}')"><span class="tx"><b dir="auto">${bd(m.store)}</b><span>${esc(sxResName(m.lastRes))} · last ${sxDT(m.lastAt)}</span></span><span class="pill ${m.nextAt&&m.nextAt<now?'p-bad':'p-prog'}">${m.nextAt?sxDT(m.nextAt):'—'}</span></button>`).join(''):`<div class="empty"><b>No follow-ups</b>They come back in your queue on their date by themselves.</div>`}</div>`;
+    const FL=D.followups.map(m=>({at:m.nextAt||0,h:null,m})).concat(DF.map(o=>({at:o.fu,h:sxDfRow(o)}))).sort((a,b)=>a.at-b.at);
+    body=`<div class="card flush">${FL.length?FL.map(x=>x.h||(m=>`<button class="al" onclick="sxOpen('${esc(m.id)}')"><span class="tx"><b dir="auto">${bd(m.store)}</b><span>${esc(sxResName(m.lastRes))} · last ${sxDT(m.lastAt)}</span></span><span class="pill ${m.nextAt&&m.nextAt<now?'p-bad':'p-prog'}">${m.nextAt?sxDT(m.nextAt):'—'}</span></button>`)(x.m)).join(''):`<div class="empty"><b>No follow-ups</b>They come back in your queue on their date by themselves.</div>`}</div>`;
   } else if(tab==='meet'){
     body=`<div class="card flush">${D.meetings.length?D.meetings.map(sxMtRow).join(''):`<div class="empty"><b>No meetings</b></div>`}</div>`;
   } else {
@@ -243,11 +245,14 @@ async function sxPipeReload(){ try{ const r=await call('salesMine'); S.cache.sxp
 function sxOppFind(id){ const all=[].concat((S.cache.sxp||{}).opps||[],(S.sx.m360||{}).opps||[]); return all.find(o=>o.id===id); }
 async function sxOpp(id,o){
   let M; try{ M=await sxMeta(); }catch(e){ return sxErr(e); }
-  o=o||sxOppFind(id); if(!o) return toast('الفرصة دي مش موجودة');
+  o=o||sxOppFind(id);
+  if(!o){ try{ S.cache.sxp=await call('salesMine'); }catch(e){} o=sxOppFind(id); }
+  if(!o) return toast('الفرصة دي مش موجودة');
   S.sx.opp=o; const d=o.data||{};
   const st=M.cfg.stages.map(s=>s.n), ix=st.indexOf(o.stage), nxt=ix>=0&&ix<st.length-1?st[ix+1]:'';
   $('modalRoot').innerHTML=`<div class="modal" onclick="if(event.target===this)closeModal()"><div class="card" style="max-width:720px">
     <div style="display:flex;gap:10px;align-items:flex-start"><div style="flex:1"><h2 style="margin:0" dir="auto">${bd(o.store)}</h2><div class="muted" style="margin-top:4px">${esc(o.ownerName)} · ${esc(o.stage)} · ${o.prob}% likely</div></div><button class="btn small ghost" onclick="sxOpen('${esc(o.m)}')">Merchant 360</button><button class="iconbtn" onclick="closeModal()" aria-label="Close">✕</button></div>
+    ${sxDfBox(o)}
     <div class="sx-steps">${st.map((s,i)=>`<span class="${i<ix||o.stage==='Closed-Won'?'done':i===ix?'on':''}">${esc(s)}</span>`).join('')}</div>
     <div class="row"><div><label for="opV">Deal value</label><input id="opV" type="number" min="0" value="${o.value||''}"></div><div><label for="opC">Currency</label><select id="opC">${sxOpts(['SAR','EGP','USD'],o.cur)}</select></div><div><label for="opCl">Expected close</label><input id="opCl" type="date" value="${esc(o.close||'')}"></div></div>
     <label>Services</label><div class="sx-ppl" style="max-height:none">${M.cfg.services.map(s=>`<label class="check"><input type="checkbox" class="opSv" value="${esc(s)}"${o.services.indexOf(s)>=0?' checked':''}>${esc(s)}</label>`).join('')}</div>
@@ -608,6 +613,7 @@ function sxCmdRender(B){
       ${I.cooling?`<div class="muted" style="font-size:12.5px;margin-top:8px">${I.cooling} more come back after their no-answer cool-off.</div>`:''}
       ${I.days!=null&&I.days<5?`<div class="notice" style="margin-top:10px">Data runs out in ${I.days} days. <button class="btn small" onclick="go('sld');S.sx.dataTab='tasks';setTimeout(()=>{if(S.cache.sxd)sxTaskEdit()},400)">+ Data task</button></div>`:''}</div>
   </div>
+  ${sxDfBoard(B)}
   <div class="card flush"><div class="chead"><h2>Neglected leads</h2><span class="muted" style="font-size:12.5px">follow-up 2+ days late, or no activity for ${(M.cfg&&M.cfg.own_days)||7}+ days</span></div>
     ${B.neglected.length?`${mgr?`<div class="sx-bulk" style="padding:10px 20px"><label class="check" style="margin:0"><input type="checkbox" onchange="document.querySelectorAll('.ngC').forEach(c=>c.checked=this.checked)">All</label><span class="spacer"></span><select id="ngTo" style="width:auto">${sxOpts(M.sellers,'','Give to…')}</select><button class="btn small primary" onclick="sxAssign('ngC','ngTo')">Reassign</button><button class="btn small" onclick="sxAssign('ngC','')">Back to pool</button></div>`:''}
       ${B.neglected.map(m=>`<div class="al" style="cursor:default">${mgr?`<input type="checkbox" class="ngC" value="${esc(m.id)}" style="margin-top:4px">`:''}<span class="tx" style="cursor:pointer" onclick="sxOpen('${esc(m.id)}')"><b dir="auto">${bd(m.store)}</b><span>${esc(m.ownerName)} · last ${sxDT(m.lastAt)} · due ${sxDT(m.nextAt)}</span></span></div>`).join('')}`:'<div class="empty" style="padding:14px">All good</div>'}</div>
@@ -698,17 +704,18 @@ function sxTeamRow(t,i,R,dis){
     <td>${dis?'':`<button class="btn small ghost" onclick="this.closest('tr').remove()" aria-label="Remove">✕</button>`}</td></tr>`;
 }
 function sxTeamAdd(){ $('sxTeam').insertAdjacentHTML('beforeend',sxTeamRow({u:'',kind:'tele',on:true},0)); }
+function sxStgF(L,i){ const s=L[i]; if(s.f!==undefined&&s.f!==null&&s.f!=='') return Number(s.f)||0; if(s.n==='Closed-Won') return 0; const q=L.findIndex(x=>x.n==='Quotation'); return q>=0&&i>=q?2:1; }
 function sxStgHtml(L,R,dis){
   R=R||S.cache.sxs; dis=dis||'';
-  return `<div class="tbl-wrap"><table style="min-width:900px"><tr><th></th><th>Stage</th><th>Probability %</th><th>Needs before entering</th><th></th></tr>${L.map((s,i)=>`<tr class="sxSg"><td style="white-space:nowrap">${dis?'':`<button class="btn small ghost" onclick="sxStgMove(${i},-1)" aria-label="Up">↑</button><button class="btn small ghost" onclick="sxStgMove(${i},1)" aria-label="Down">↓</button>`}</td>
-    <td><input class="sg_n" value="${esc(s.n)}"${dis}></td><td><input type="number" min="0" max="100" class="sg_p" value="${Number(s.p)||0}" style="width:80px"${dis}></td>
+  return `<div class="tbl-wrap"><table style="min-width:900px"><tr><th></th><th>Stage</th><th>Probability %</th><th>Follow up every<br><span class="muted" style="font-weight:400">days · 0 = no</span></th><th>Needs before entering</th><th></th></tr>${L.map((s,i)=>`<tr class="sxSg"><td style="white-space:nowrap">${dis?'':`<button class="btn small ghost" onclick="sxStgMove(${i},-1)" aria-label="Up">↑</button><button class="btn small ghost" onclick="sxStgMove(${i},1)" aria-label="Down">↓</button>`}</td>
+    <td><input class="sg_n" value="${esc(s.n)}"${dis}></td><td><input type="number" min="0" max="100" class="sg_p" value="${Number(s.p)||0}" style="width:80px"${dis}></td><td><input type="number" min="0" max="30" class="sg_f" value="${sxStgF(L,i)}" style="width:70px"${dis}></td>
     <td>${Object.keys(R.gates).map(g=>`<label class="check" style="display:inline-flex;margin-right:8px"><input type="checkbox" class="sg_g" value="${g}"${(s.g||[]).indexOf(g)>=0?' checked':''}${dis}>${esc(R.gates[g])}</label>`).join('')}</td>
     <td>${dis?'':`<button class="btn small ghost" onclick="sxStgDel(${i})" aria-label="Remove">✕</button>`}</td></tr>`).join('')}</table></div>`;
 }
-function sxStgRead(){ return [...document.querySelectorAll('.sxSg')].map(tr=>({n:tr.querySelector('.sg_n').value.trim(),p:Number(tr.querySelector('.sg_p').value)||0,g:[...tr.querySelectorAll('.sg_g:checked')].map(x=>x.value)})); }
+function sxStgRead(){ return [...document.querySelectorAll('.sxSg')].map(tr=>({n:tr.querySelector('.sg_n').value.trim(),p:Number(tr.querySelector('.sg_p').value)||0,g:[...tr.querySelectorAll('.sg_g:checked')].map(x=>x.value),f:Math.max(0,Number(tr.querySelector('.sg_f').value)||0)})); }
 function sxStgMove(i,d){ const L=sxStgRead(), j=i+d; if(j<0||j>=L.length) return; [L[i],L[j]]=[L[j],L[i]]; $('sxStg').innerHTML=sxStgHtml(L); }
 function sxStgDel(i){ const L=sxStgRead(); L.splice(i,1); $('sxStg').innerHTML=sxStgHtml(L); }
-function sxStgAdd(){ const L=sxStgRead(); L.splice(Math.max(0,L.length-1),0,{n:'New stage',p:50,g:[]}); $('sxStg').innerHTML=sxStgHtml(L); }
+function sxStgAdd(){ const L=sxStgRead(); L.splice(Math.max(0,L.length-1),0,{n:'New stage',p:50,g:[],f:1}); $('sxStg').innerHTML=sxStgHtml(L); }
 async function sxSetSave(){
   const v=id=>$(id).value, lines=k=>$('ls_'+k).value.split('\n').map(x=>x.trim()).filter(Boolean), csv=s=>String(s||'').split(',').map(x=>x.trim()).filter(Boolean);
   const team=[...document.querySelectorAll('.sxTm')].map(tr=>{ const q=c=>tr.querySelector('.tm_'+c); const o={u:q('u').value,kind:q('kind').value,on:q('on').checked,sectors:csv(q('sectors').value),platforms:csv(q('platforms').value)}; ['data','calls','co','self','fu','mtg','qual','deals','rev'].forEach(k=>{ o[k]=Number(q(k).value)||0; }); return o; }).filter(t=>t.u);

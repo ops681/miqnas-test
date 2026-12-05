@@ -179,3 +179,9 @@
 html[data-theme="dark"] .sx-qt button.on{background:var(--brand2);border-color:var(--brand2)}
 html[data-theme="dark"] .sx-qt .sx-qlate{background:rgba(240,68,56,.18);color:#FDA29B}
 @media (max-width:700px){.sx-qt{grid-template-columns:repeat(2,minmax(0,1fr))}.sx-qt b{font-size:26px}}
+
+/* Deal follow-ups */
+.sx-df{margin:14px 0 4px;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--glass,#fff)}
+.sx-dfh{display:flex;gap:10px;align-items:center}
+.sx-df #dfForm{margin-top:10px}
+.sx-dfq{margin-bottom:14px;border-left:4px solid var(--accent)}
