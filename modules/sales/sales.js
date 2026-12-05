@@ -441,12 +441,13 @@ function sxDataRender(D){
   $('main').innerHTML=head+body;
 }
 /* ----- رفع الداتا ----- */
-const SX_COLS=[['store','Store name',/^(store|store name|name|اسم المتجر|المتجر|الاسم|اسم)$/],['phone','Phone',/(phone|mobile|tel|whats|رقم|جوال|موبايل|تليفون|هاتف|واتس)/],['url','Store link',/(url|link|site|website|لينك|رابط|موقع)/],['platform','Platform',/(platform|منصه|منصة)/],['sector','Sector',/(sector|category|industry|قطاع|نشاط|فئه|فئة)/],['city','City',/(city|region|area|مدينه|مدينة|منطقه|منطقة)/],['email','Email',/(mail|ايميل|بريد)/],['social','Social',/(social|insta|tiktok|snap|twitter|سوشيال|انستا)/],['contact','Decision maker',/(owner|contact|decision|صاحب|المسؤول|مسئول|المالك)/],['size','Size',/(size|branch|حجم|فروع)/],['products','Products',/(product|منتج)/],['notes','Notes',/(note|ملاحظ)/]];
+// شيت الداتا (2026-12-05): 3 إجباري + 2 اختياري بس. المنصة بتتعرف لوحدها من اللينك
+const SX_COLS=[['store','Store name',/^(store|store name|name|اسم المتجر|المتجر|الاسم|اسم)$/,1],['phone','Mobile',/(phone|mobile|tel|whats|رقم|جوال|موبايل|تليفون|هاتف|واتس)/,1],['url','Store link',/(url|link|site|website|لينك|رابط|موقع)/,1],['email','Emails',/(mail|ايميل|بريد)/,0],['city','Region / city',/(city|region|area|مدينه|مدينة|منطقه|منطقة)/,0]];
 function sxUploadForm(D){
   const M=S.sx.meta, U=S.sx.up;
   return `<div class="card"><h3 style="margin-top:0">Upload a data batch</h3>
-    <p class="muted" style="margin-top:0">Excel (.xlsx) or CSV. First row = headers. Data does not go to the team directly: the system checks duplicates, wrong phone numbers, missing data and merchants we already have, then the Sales Manager approves.</p>
-    <input type="file" id="sxFile" accept=".xlsx,.csv,text/csv" onchange="sxFileRead(this.files[0])">
+    <p class="muted" style="margin-top:0">Excel (.xlsx) or CSV, first row = headers. <b>Required:</b> store name, mobile, store link. <b>Optional:</b> emails, region / city. The platform is read from the link. Data does not go to the team directly: the system checks it, then the Sales Manager approves.</p>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><input type="file" id="sxFile" accept=".xlsx,.csv,text/csv" onchange="sxFileRead(this.files[0])"><button class="btn small" type="button" onclick="sxTemplate()">⬇ Download template</button></div>
     <div id="sxMap">${U?sxMapHtml():''}</div></div>`;
 }
 function sxCsv(text){
@@ -474,22 +475,25 @@ function sxMapHtml(){
   const U=S.sx.up, M=S.sx.meta, D=S.cache.sxd||{tasks:[]};
   const c=U.check;
   return `<h3 style="margin:16px 0 6px">${U.rows.length} rows · match the columns</h3>
-    <div class="sx-mapg">${SX_COLS.map(([k,l])=>`<div><label for="mp_${k}">${l}</label><select id="mp_${k}" onchange="sxMapSet('${k}',this.value)"><option value="">— not in the file —</option>${U.head.map((h,i)=>`<option value="${i}"${U.map[k]===i?' selected':''}>${esc(h||'Column '+(i+1))}</option>`).join('')}</select></div>`).join('')}</div>
+    <div class="sx-mapg">${SX_COLS.map(([k,l,,req])=>`<div><label for="mp_${k}">${l}${req?' <span style="color:var(--bad)">*</span>':' <span class="muted" style="font-weight:400;font-size:12px">· optional</span>'}</label><select id="mp_${k}" onchange="sxMapSet('${k}',this.value)"><option value="">— not in the file —</option>${U.head.map((h,i)=>`<option value="${i}"${U.map[k]===i?' selected':''}>${esc(h||'Column '+(i+1))}</option>`).join('')}</select></div>`).join('')}</div>
     <div class="row"><div style="flex:2"><label for="upN">Batch name</label><input id="upN" value="${esc(U.name)}"></div><div><label for="upT">For data task</label><select id="upT">${sxOpts((D.tasks||[]).filter(t=>t.status!=='done').map(t=>({u:t.id,name:t.title})),'','—')}</select></div><div><label for="upS">Income source</label><select id="upS">${sxOpts(M.cfg.sources,'Direct Sales')}</select></div></div>
     ${c?`<div class="sx-check"><b>${c.clean} clean</b> of ${c.total}${Object.keys(c.counts).map(k=>` · <span class="pill p-absent">${esc(SX_FLAG[k]||k)}: ${c.counts[k]}</span>`).join('')}</div>`:''}
     <div class="err sx-e" id="upE"></div>
     <div class="mfoot"><button class="btn" id="upC" onclick="sxUpCheck()">Check the data</button><span class="spacer"></span><button class="btn primary" id="upB" onclick="sxUpSend()">Send for review</button></div>`;
 }
-const SX_FLAG={missing_name:'No store name',missing_contact:'No phone or link',bad_phone:'Wrong phone',exists:'Already in our data',dnc:'Do not contact',dup_file:'Repeated in the file'};
+const SX_FLAG={missing_name:'No store name',missing_phone:'No mobile',missing_link:'No store link',missing_contact:'No phone or link',bad_phone:'Wrong phone',exists:'Already in our data',dnc:'Do not contact',dup_file:'Repeated in the file'};
+function sxUpMiss(){ const m=SX_COLS.filter(c=>c[3]&&S.sx.up.map[c[0]]==null).map(c=>c[1]); return m.length?'اختار عمود: '+m.join('، '):''; }
+// ملف Excel فاضي بالأعمدة الـ 5 عشان مدخل الداتا يملاه
+function sxTemplate(){ xlSave('miqnas-leads-template',[{name:'Leads',rows:[['اسم المتجر','رقم الموبايل','رابط المتجر','الإيميلات (اختياري)','المنطقة (اختياري)'],['متجر المثال','0551234567','https://example.salla.sa','info@example.com','الرياض']]}]); toast('اتحمّل ملف الأعمدة ✓'); }
 function sxMapSet(k,v){ if(v==='') delete S.sx.up.map[k]; else S.sx.up.map[k]=Number(v); S.sx.up.check=null; }
 function sxUpRows(){ const U=S.sx.up; return U.rows.map(r=>{ const o={}; Object.keys(U.map).forEach(k=>{ o[k]=r[U.map[k]]||''; }); return o; }); }
 async function sxUpCheck(){
-  if(S.sx.up.map.store==null){ $('upE').textContent='اختار عمود اسم المتجر'; return; }
+  const miss=sxUpMiss(); if(miss){ $('upE').textContent=miss; return; }
   const done=sxBusy($('upC'),'Checking...');
   try{ S.sx.up.name=$('upN').value; S.sx.up.check=await call('salesBatchCheck',{rows:sxUpRows()}); $('sxMap').innerHTML=sxMapHtml(); }catch(e){ done(); $('upE').textContent=e.message; }
 }
 async function sxUpSend(){
-  if(S.sx.up.map.store==null){ $('upE').textContent='اختار عمود اسم المتجر'; return; }
+  const miss=sxUpMiss(); if(miss){ $('upE').textContent=miss; return; }
   const done=sxBusy($('upB'),'Sending...');
   try{ const r=await call('salesBatchUpload',{name:$('upN').value,task:$('upT').value,source:$('upS').value,rows:sxUpRows()});
     toast('اتبعتت للمراجعة ✓ '+r.total+' سطر ('+r.flagged+' عليهم ملاحظات)'); S.sx.up=null; S.sx.dataTab='batches';
@@ -500,14 +504,14 @@ async function sxUpSend(){
 async function sxBatch(id){
   let D; try{ D=await call('salesBatchGet',{id}); }catch(e){ return sxErr(e); }
   S.sx.bt=D; const b=D.batch, open=D.mgr&&(b.status==='pending'||b.status==='partial');
-  const def=r=>r.dec||(r.flags.some(f=>f==='exists'||f==='dnc'||f==='dup_file'||f==='missing_contact'||f==='missing_name')?'rej':r.flags.length?'fix':'ok');
+  const def=r=>r.dec||(r.flags.some(f=>f==='exists'||f==='dnc'||f==='dup_file')?'rej':r.flags.length?'fix':'ok');
   const rows=D.rows.slice(0,600);
   $('modalRoot').innerHTML=`<div class="modal" onclick="if(event.target===this)closeModal()"><div class="card" style="max-width:1100px">
     <div style="display:flex;gap:10px;align-items:flex-start"><div style="flex:1"><h2 style="margin:0" dir="auto">${bd(b.name)}</h2><div class="muted" style="margin-top:4px">${esc(b.byName||b.by)} · ${b.total} rows · ${b.flagged} flagged · ${esc(b.status)}${b.note?' · '+esc(b.note):''}</div></div><button class="iconbtn" onclick="closeModal()" aria-label="Close">✕</button></div>
     ${open?`<div class="notice" style="margin:12px 0">Pick for every row: <b>Approve</b> (goes to the data center, ready to distribute), <b>Reject</b>, or <b>Fix</b> (goes back to the scraper). Duplicates of merchants we already have are never approved.</div>
       <div class="chips" style="margin-bottom:8px"><button onclick="sxBtAll('ok')">All clean → Approve</button><button onclick="sxBtAll('rej')">All → Reject</button></div>`:''}
-    <div class="tbl-wrap" style="max-height:44vh"><table style="min-width:900px"><tr><th>#</th><th>Store</th><th>Phone</th><th>Link</th><th>Sector</th><th>Platform</th><th>City</th><th>Checks</th><th>${open?'Decision':'Result'}</th></tr>
-    ${rows.map(r=>`<tr><td class="muted">${r.i+2}</td><td dir="auto"><b>${bd(r.data.store||'—')}</b></td><td>${esc(r.data.phone||'')}</td><td style="max-width:180px;overflow:hidden;text-overflow:ellipsis">${esc(r.data.url||'')}</td><td>${esc(r.data.sector||'')}</td><td>${esc(r.data.platform||'')}</td><td>${esc(r.data.city||'')}</td>
+    <div class="tbl-wrap" style="max-height:44vh"><table style="min-width:900px"><tr><th>#</th><th>Store</th><th>Mobile</th><th>Link</th><th>Platform</th><th>Emails</th><th>Region</th><th>Checks</th><th>${open?'Decision':'Result'}</th></tr>
+    ${rows.map(r=>`<tr><td class="muted">${r.i+2}</td><td dir="auto"><b>${bd(r.data.store||'—')}</b></td><td>${esc(r.data.phone||'')}</td><td style="max-width:180px;overflow:hidden;text-overflow:ellipsis">${esc(r.data.url||'')}</td><td>${esc(r.data.platform||'')}</td><td style="max-width:160px;overflow:hidden;text-overflow:ellipsis">${esc(r.data.email||'')}</td><td>${esc(r.data.city||'')}</td>
       <td>${r.flags.map(f=>`<span class="pill ${f==='exists'||f==='dnc'?'p-bad':'p-absent'}" style="margin:1px">${esc(SX_FLAG[f]||f)}</span>`).join('')||'<span class="pill p-in">OK</span>'}</td>
       <td>${open&&!r.dec?`<select class="sxDec" data-i="${r.i}" data-flag="${r.flags.length?1:0}"><option value="ok"${def(r)==='ok'?' selected':''}>Approve</option><option value="rej"${def(r)==='rej'?' selected':''}>Reject</option><option value="fix"${def(r)==='fix'?' selected':''}>Fix</option></select>`:esc({ok:'Approved',rej:'Rejected',fix:'Returned'}[r.dec]||'—')}</td></tr>`).join('')}</table></div>
     ${D.rows.length>rows.length?`<div class="muted" style="margin-top:6px">Showing the first ${rows.length} rows. The rest get the default decision (clean = approve).</div>`:''}
