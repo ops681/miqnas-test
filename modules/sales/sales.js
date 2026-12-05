@@ -2,7 +2,7 @@
    Sales Home (الأرقام والتارجت) · My Queue (طابور العيش: ليد واحد في المرة، القفل من السيرفر) · My Pipeline
    · Sales Meetings · Data Center (رفع الداتا والمراجعة والبحث) · Command Center (مدير المبيعات) · Sales Settings.
    كل الأسماء هنا بتبدأ بـ sx عشان متتخبطش مع حاجة تانية في السيستم. */
-S.sx={meta:null,metaAt:0,per:'today',pipeTab:'deals',dataTab:'batches',meetF:'up',mf:{}};
+S.sx={meta:null,metaAt:0,per:'today',pipeTab:'fu',dataTab:'batches',meetF:'up',mf:{}};
 function sxF(){ return srvFlag('sales')||null; }
 async function sxMeta(force){
   if(!force&&S.sx.meta&&Date.now()-S.sx.metaAt<120000) return S.sx.meta;
@@ -221,7 +221,9 @@ function viewSxPipe(){
 }
 function sxPipeRender(D){
   const M=S.sx.meta, tab=S.sx.pipeTab, now=Date.now();
-  const tabs=[['deals','Deals',D.opps.filter(o=>o.stage!=='Closed-Won'&&M.outcomes.indexOf(o.stage)<0).length],['fu','Follow-ups',D.followups.length],['meet','Meetings',D.meetings.length],['leads','All my leads',D.leads.length]];
+  const openD=D.opps.filter(o=>o.stage!=='Closed-Won'&&M.outcomes.indexOf(o.stage)<0), today=new Date().toISOString().slice(0,10);
+  const lateM=D.meetings.filter(x=>(x.status==='pending'||x.status==='accepted')&&x.date&&new Date(x.date+'T'+(x.time||'23:59')+':00').getTime()<now).length;
+  const tabs=[['fu','Follow-ups',D.followups.length,'📞',D.followups.filter(m=>m.nextAt&&m.nextAt<now).length],['meet','Meetings',D.meetings.length,'📅',lateM],['deals','Deals',openD.length,'💼',openD.filter(o=>o.close&&o.close<today).length],['leads','All my leads',D.leads.length,'📋',0]];
   let body='';
   if(tab==='deals'){
     const cols=M.cfg.stages.map(s=>s.n).concat(M.outcomes);
@@ -233,7 +235,7 @@ function sxPipeRender(D){
   } else {
     body=`<div class="tbl-wrap"><table><tr><th>Store</th><th>Status</th><th>Last result</th><th>Updated</th></tr>${D.leads.map(m=>`<tr onclick="sxOpen('${esc(m.id)}')" style="cursor:pointer"><td dir="auto"><b>${bd(m.store)}</b><div class="muted" style="font-size:12px">${esc([m.sector,m.platform,m.city].filter(Boolean).join(' · '))}</div></td><td>${sxSt(m.status)}</td><td>${esc(sxResName(m.lastRes)||'—')}</td><td class="muted">${sxDT(m.updated)}</td></tr>`).join('')||'<tr><td colspan="4" class="muted">Nothing yet</td></tr>'}</table></div>`;
   }
-  $('main').innerHTML=`<div class="chips" style="margin-bottom:14px">${tabs.map(t=>`<button class="${tab===t[0]?'on':''}" onclick="S.sx.pipeTab='${t[0]}';sxPipeRender(S.cache.sxp)">${t[1]} <em class="muted">${t[2]}</em></button>`).join('')}</div>${body}`;
+  $('main').innerHTML=`<div class="sx-qt" role="tablist">${tabs.map(t=>`<button role="tab" aria-selected="${tab===t[0]}" class="${tab===t[0]?'on':''}" onclick="S.sx.pipeTab='${t[0]}';sxPipeRender(S.cache.sxp)"><span class="sx-qi" aria-hidden="true">${t[3]}</span><b>${sxN(t[2])}</b><span class="sx-ql">${t[1]}</span>${t[4]?`<span class="sx-qlate">${t[4]} late</span>`:''}</button>`).join('')}</div>${body}`;
 }
 async function sxPipeReload(){ try{ const r=await call('salesMine'); S.cache.sxp=r; if(S.view==='slp') sxPipeRender(r); }catch(e){} }
 

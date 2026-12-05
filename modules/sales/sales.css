@@ -164,3 +164,18 @@
 @keyframes sxConf{to{top:105%;transform:translateX(40px) rotate(720deg)}}
 @media (max-width:1000px){.sx-aws{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:700px){.sx-aws{grid-template-columns:1fr}.sx-lb-r{grid-template-columns:1fr;gap:8px}.sx-lb-s{justify-content:space-between}.sx-bd-r{flex-direction:column;gap:6px}}
+
+/* My Pipeline: big tab cards */
+.sx-qt{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.sx-qt button{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:16px 18px;border-radius:18px;border:1px solid var(--line);background:var(--glass,#fff);color:var(--ink);cursor:pointer;font:inherit;transition:transform .12s,box-shadow .12s}
+.sx-qt button:hover{transform:translateY(-1px);box-shadow:0 6px 18px rgba(18,63,58,.10)}
+.sx-qt .sx-qi{position:absolute;top:14px;right:16px;font-size:22px;opacity:.85}
+.sx-qt b{font-size:30px;font-weight:600;line-height:1.1}
+.sx-qt .sx-ql{font-size:14px;color:var(--muted)}
+.sx-qt .sx-qlate{margin-top:6px;font-size:12px;font-weight:600;color:#B42318;background:#FDECEA;border-radius:999px;padding:2px 9px}
+.sx-qt button.on{background:var(--brand);border-color:var(--brand);color:#fff;box-shadow:0 8px 22px rgba(18,63,58,.22)}
+.sx-qt button.on .sx-ql{color:rgba(255,255,255,.8)}
+.sx-qt button.on .sx-qlate{background:#fff;color:#B42318}
+html[data-theme="dark"] .sx-qt button.on{background:var(--brand2);border-color:var(--brand2)}
+html[data-theme="dark"] .sx-qt .sx-qlate{background:rgba(240,68,56,.18);color:#FDA29B}
+@media (max-width:700px){.sx-qt{grid-template-columns:repeat(2,minmax(0,1fr))}.sx-qt b{font-size:26px}}
