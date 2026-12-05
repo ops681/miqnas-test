@@ -10,14 +10,18 @@ function sxDfWhen(ms){
 }
 function sxDfLocal(ms){ const d=new Date(ms), p=n=>('0'+n).slice(-2); return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'T'+p(d.getHours())+':'+p(d.getMinutes()); }
 // الجزء اللي جوه نافذة الصفقة
-function sxDfBox(o){
-  if(!o.fuOpen) return '';
-  const w=sxDfWhen(o.fu), fus=((o.data||{}).fus||[]).slice().reverse();
-  return `<div class="sx-df"><div class="sx-dfh"><div style="flex:1"><div class="muted" style="font-size:12.5px">Next follow-up${o.fuDays?` · every ${o.fuDays===1?'day':o.fuDays+' days'} in ${esc((SX_STEP[o.step]||[o.stage])[0])}`:''}</div><span class="pill ${w.c}" style="margin-top:4px">${esc(w.t)}</span></div>
+// mode: '' = متابعات بعد الميتنج (كارت الـ Follow-up) · qno = متابعات العرض ده بس (شاشة العرض)
+function sxDfBox(o,qno){
+  const all=((o.data||{}).fus||[]), fus=(qno?all.filter(f=>f.st==='quote'&&f.q===qno):all.filter(f=>f.st!=='quote')).slice().reverse();
+  const live=o.fuOpen&&(qno?o.step==='quote':o.step==='fu');
+  if(!live) return fus.length?`<details class="sx-hist" style="margin-top:12px"><summary>${qno?'Quotation follow-ups':'Follow-ups after the meeting'} · ${fus.length}</summary>${fus.map(sxDfHist).join('')}</details>`:'';
+  const w=sxDfWhen(o.fu);
+  return `<div class="sx-df"><div class="muted" style="font-size:12px;font-weight:600;margin-bottom:6px">${qno?'🧾 Quotation follow-ups':'📞 Follow-ups after the meeting'}</div><div class="sx-dfh"><div style="flex:1"><div class="muted" style="font-size:12.5px">Next follow-up${o.fuDays?` · every ${o.fuDays===1?'day':o.fuDays+' days'} in ${esc((SX_STEP[o.step]||[o.stage])[0])}`:''}</div><span class="pill ${w.c}" style="margin-top:4px">${esc(w.t)}</span></div>
     <button class="btn primary small" onclick="sxDfOpen()">📞 Log follow-up</button></div>
     <div id="dfForm" class="hidden"></div>
-    ${fus.length?`<details class="sx-hist" style="margin-top:8px"${fus.length<=3?' open':''}><summary>Follow-ups · ${fus.length}</summary>${fus.map(f=>`<div class="sx-hr"><span class="muted">${sxDT(f.at)}</span><b>${esc((SX_FUHOW.find(h=>h[0]===f.how)||['',f.how])[1])}</b><span>${esc(f.u)}</span><div class="muted" dir="auto">${bd(f.note)}</div></div>`).join('')}</details>`:''}</div>`;
+    ${fus.length?`<details class="sx-hist" style="margin-top:8px"${fus.length<=3?' open':''}><summary>Follow-ups · ${fus.length}</summary>${fus.map(sxDfHist).join('')}</details>`:''}</div>`;
 }
+function sxDfHist(f){ return `<div class="sx-hr"><span class="muted">${sxDT(f.at)}</span><b>${esc((SX_FUHOW.find(h=>h[0]===f.how)||['',f.how])[1])}</b><span>${esc(f.u)}</span><div class="muted" dir="auto">${bd(f.note)}</div></div>`; }
 function sxDfOpen(){
   const o=S.sx.opp, d=o.fuDays, def=new Date(); def.setDate(def.getDate()+(d||1)); def.setHours(11,0,0,0);
   const max=new Date(); max.setDate(max.getDate()+(d||30)); max.setHours(23,59,0,0);
@@ -41,18 +45,18 @@ async function sxDfSave(){
 }
 // صفوف الديلز في تاب Follow-ups
 function sxDfMine(D){ const me=S.user.username; return (D.opps||[]).filter(o=>o.fuOpen&&o.fu&&o.owner===me); }
-function sxDfRow(o){ const w=sxDfWhen(o.fu); return `<button class="al" onclick="sxOpp('${esc(o.id)}')"><span class="tx"><b dir="auto">${bd(o.store)}</b><span><span class="pill ${(SX_STEP[o.step]||['','p-prog'])[1]}" style="font-size:11px;padding:1px 8px;margin-right:6px">${esc(sxStepName(o))}</span>${o.value?sxMoney(o.value,o.cur):'No quotation yet'}${(o.data||{}).fuLast?' · last '+sxDT(o.data.fuLast):''}</span></span><span class="pill ${w.c}">${esc(w.t)}</span></button>`; }
+function sxDfRow(o){ const w=sxDfWhen(o.fu), qid=(o.data||{}).qid; return `<button class="al" onclick="${o.step==='quote'&&qid?`sxQtView('${esc(qid)}')`:`sxOpp('${esc(o.id)}')`}"><span class="tx"><b dir="auto">${bd(o.store)}</b><span><span class="pill ${(SX_STEP[o.step]||['','p-prog'])[1]}" style="font-size:11px;padding:1px 8px;margin-right:6px">${esc(sxStepName(o))}</span>${o.value?sxMoney(o.value,o.cur):'No quotation yet'}${(o.data||{}).fuLast?' · last '+sxDT(o.data.fuLast):''}</span></span><span class="pill ${w.c}">${esc(w.t)}</span></button>`; }
 // My Queue: الديلز اللي متابعتها النهاردة
 function sxDfQueue(r){
   const L=r.deals||[]; if(!L.length) return '';
   return `<div class="card flush sx-dfq"><div class="chead"><h2>💼 Deals to follow up today</h2><span class="muted" style="font-size:12.5px">${L.filter(x=>x.late).length?`<b style="color:#B42318">${L.filter(x=>x.late).length} late</b> · `:''}${L.length} total</span></div>
-    ${L.map(x=>{ const w=sxDfWhen(x.fu); return `<button class="al" onclick="sxOpp('${esc(x.id)}')"><span class="tx"><b dir="auto">${bd(x.store)}</b><span>${esc(sxStepName(x))}</span></span><span class="pill ${w.c}">${esc(w.t)}</span></button>`; }).join('')}</div>`;
+    ${L.map(x=>{ const w=sxDfWhen(x.fu); return `<button class="al" onclick="${x.step==='quote'&&x.qid?`sxQtView('${esc(x.qid)}')`:`sxOpp('${esc(x.id)}')`}"><span class="tx"><b dir="auto">${bd(x.store)}</b><span>${esc(sxStepName(x))}</span></span><span class="pill ${w.c}">${esc(w.t)}</span></button>`; }).join('')}</div>`;
 }
 // Command Center
 function sxDfBoard(B){
   const L=B.lateDeals||[];
   return `<div class="card flush"><div class="chead"><h2>Deals with a late follow-up</h2><span class="muted" style="font-size:12.5px">the next follow-up date passed</span></div>
-    ${L.length?L.map(x=>`<button class="al" onclick="sxOpp('${esc(x.id)}')"><span class="tx"><b dir="auto">${bd(x.store)}</b><span>${esc(x.ownerName)} · ${esc(sxStepName(x))} · last ${sxDT(x.last)}</span></span><span class="pill p-bad">${esc(sxDfWhen(x.fu).t)}</span></button>`).join(''):'<div class="empty" style="padding:14px">All good</div>'}</div>`;
+    ${L.length?L.map(x=>`<button class="al" onclick="${x.step==='quote'&&x.qid?`sxQtView('${esc(x.qid)}')`:`sxOpp('${esc(x.id)}')`}"><span class="tx"><b dir="auto">${bd(x.store)}</b><span>${esc(x.ownerName)} · ${esc(sxStepName(x))} · last ${sxDT(x.last)}</span></span><span class="pill p-bad">${esc(sxDfWhen(x.fu).t)}</span></button>`).join(''):'<div class="empty" style="padding:14px">All good</div>'}</div>`;
 }
 
 /* ===== 3 خطوات للسيلز (2026-12-05): Follow-up ← Quotation ← Deal ===== */
@@ -65,11 +69,11 @@ async function sxOpp(id,o){
   o=o||sxOppFind(id);
   if(!o){ try{ S.cache.sxp=await call('salesMine'); }catch(e){} o=sxOppFind(id); }
   if(!o) return toast('الفرصة دي مش موجودة');
-  S.sx.opp=o; S.sx.dfBack=''; const d=o.data||{}, F=sxF()||{}, mine=o.owner===S.user.username||F.mgr, won=o.stage==='Closed-Won';
+  S.sx.opp=o; S.sx.dfBack=''; S.sx.dfQ=''; const d=o.data||{}, F=sxF()||{}, mine=o.owner===S.user.username||F.mgr, won=o.stage==='Closed-Won';
   const steps=[['fu','Follow-up','📞'],['quote','Quotation','🧾'],['deal','Deal','💼']], ix=steps.findIndex(x=>x[0]===o.step);
   const acts=[];
   if(mine&&o.step==='fu') acts.push(`<button class="btn primary" onclick="sxOppQuote()">🧾 Make quotation</button>`);
-  if(mine&&o.step==='quote') acts.push(`<button class="btn primary" onclick="sxOppAccept()">✅ Client accepted</button><button class="btn" onclick="sxQtEdit('${esc(o.id)}','${esc(d.qid||'')}')">✏️ Revise quotation</button>`);
+  if(o.step==='quote'&&d.qid) acts.push(`<button class="btn primary" onclick="sxQtView('${esc(d.qid)}')">🧾 Open quotation · follow-ups inside</button>`);
   if(mine&&(o.step==='fu'||o.step==='quote')) acts.push(`<button class="btn ghost" onclick="sxOppLostAsk()">✕ Lost</button>`);
   if(o.step==='deal'&&d.order) acts.push(`<button class="btn primary" onclick="closeModal();go('slo',{id:'${esc(d.order)}'})">Open order ${esc(d.order)} →</button>`);
   $('modalRoot').innerHTML=`<div class="modal" onclick="if(event.target===this)closeModal()"><div class="card" style="max-width:680px">
@@ -110,8 +114,8 @@ async function sxOppLost(){
 /* متابعة جوه شاشة العرض + Client review (2026-12-05) */
 function sxQtFuBox(q){
   const o=S.sx.qOpp; if(!o||!o.fuOpen) return '';
-  S.sx.opp=o; S.sx.dfBack=q.id;
-  return sxDfBox(o);
+  S.sx.opp=o; S.sx.dfBack=q.id; S.sx.dfQ=q.no;
+  return sxDfBox(o,q.no);
 }
 function sxQtReviewAsk(){
   const d=new Date(); d.setDate(d.getDate()+2); const v=d.toISOString().slice(0,10);
