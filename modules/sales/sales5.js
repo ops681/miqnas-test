@@ -34,26 +34,29 @@ async function sxDfSave(){
   if(!how||!how.k){ $('dfE').textContent='اختار عملت المتابعة إزاي'; return; }
   if(!$('dfN').value.trim()){ $('dfE').textContent='اكتب حصل إيه'; return; }
   const done=sxBusy($('dfB'),'Saving...');
-  try{ const o=await call('salesOppFu',{id:S.sx.opp.id,how:how.k,note:$('dfN').value,next:x?new Date(x).getTime():0}); toast('اتسجلت المتابعة ✓'); S.cache.sxb=null; sxPipeReload(); sxOpp(o.id,o); }
+  try{ const o=await call('salesOppFu',{id:S.sx.opp.id,how:how.k,note:$('dfN').value,next:x?new Date(x).getTime():0}); toast('اتسجلت المتابعة ✓');
+    const C=S.cache.sxp; if(C&&C.opps){ const i=C.opps.findIndex(y=>y.id===o.id); if(i>=0) C.opps[i]=o; }
+    const back=S.sx.dfBack; S.sx.dfBack=''; sxPipeReload(); if(back) sxQtView(back); else sxOpp(o.id,o); }
   catch(e){ done(); $('dfE').textContent=e.message; }
 }
 // صفوف الديلز في تاب Follow-ups
 function sxDfMine(D){ const me=S.user.username; return (D.opps||[]).filter(o=>o.fuOpen&&o.fu&&o.owner===me); }
-function sxDfRow(o){ const w=sxDfWhen(o.fu); return `<button class="al" onclick="sxOpp('${esc(o.id)}')"><span class="tx"><b dir="auto">${bd(o.store)}</b><span><span class="pill ${(SX_STEP[o.step]||['','p-prog'])[1]}" style="font-size:11px;padding:1px 8px;margin-right:6px">${esc((SX_STEP[o.step]||[o.stage])[0])}</span>${o.value?sxMoney(o.value,o.cur):'No quotation yet'}${(o.data||{}).fuLast?' · last '+sxDT(o.data.fuLast):''}</span></span><span class="pill ${w.c}">${esc(w.t)}</span></button>`; }
+function sxDfRow(o){ const w=sxDfWhen(o.fu); return `<button class="al" onclick="sxOpp('${esc(o.id)}')"><span class="tx"><b dir="auto">${bd(o.store)}</b><span><span class="pill ${(SX_STEP[o.step]||['','p-prog'])[1]}" style="font-size:11px;padding:1px 8px;margin-right:6px">${esc(sxStepName(o))}</span>${o.value?sxMoney(o.value,o.cur):'No quotation yet'}${(o.data||{}).fuLast?' · last '+sxDT(o.data.fuLast):''}</span></span><span class="pill ${w.c}">${esc(w.t)}</span></button>`; }
 // My Queue: الديلز اللي متابعتها النهاردة
 function sxDfQueue(r){
   const L=r.deals||[]; if(!L.length) return '';
   return `<div class="card flush sx-dfq"><div class="chead"><h2>💼 Deals to follow up today</h2><span class="muted" style="font-size:12.5px">${L.filter(x=>x.late).length?`<b style="color:#B42318">${L.filter(x=>x.late).length} late</b> · `:''}${L.length} total</span></div>
-    ${L.map(x=>{ const w=sxDfWhen(x.fu); return `<button class="al" onclick="sxOpp('${esc(x.id)}')"><span class="tx"><b dir="auto">${bd(x.store)}</b><span>${esc((SX_STEP[x.step]||[x.stage])[0])}</span></span><span class="pill ${w.c}">${esc(w.t)}</span></button>`; }).join('')}</div>`;
+    ${L.map(x=>{ const w=sxDfWhen(x.fu); return `<button class="al" onclick="sxOpp('${esc(x.id)}')"><span class="tx"><b dir="auto">${bd(x.store)}</b><span>${esc(sxStepName(x))}</span></span><span class="pill ${w.c}">${esc(w.t)}</span></button>`; }).join('')}</div>`;
 }
 // Command Center
 function sxDfBoard(B){
   const L=B.lateDeals||[];
   return `<div class="card flush"><div class="chead"><h2>Deals with a late follow-up</h2><span class="muted" style="font-size:12.5px">the next follow-up date passed</span></div>
-    ${L.length?L.map(x=>`<button class="al" onclick="sxOpp('${esc(x.id)}')"><span class="tx"><b dir="auto">${bd(x.store)}</b><span>${esc(x.ownerName)} · ${esc((SX_STEP[x.step]||[x.stage])[0])} · last ${sxDT(x.last)}</span></span><span class="pill p-bad">${esc(sxDfWhen(x.fu).t)}</span></button>`).join(''):'<div class="empty" style="padding:14px">All good</div>'}</div>`;
+    ${L.length?L.map(x=>`<button class="al" onclick="sxOpp('${esc(x.id)}')"><span class="tx"><b dir="auto">${bd(x.store)}</b><span>${esc(x.ownerName)} · ${esc(sxStepName(x))} · last ${sxDT(x.last)}</span></span><span class="pill p-bad">${esc(sxDfWhen(x.fu).t)}</span></button>`).join(''):'<div class="empty" style="padding:14px">All good</div>'}</div>`;
 }
 
 /* ===== 3 خطوات للسيلز (2026-12-05): Follow-up ← Quotation ← Deal ===== */
+function sxStepName(o){ return o.step==='quote'?((o.qst||(o.data||{}).qst)==='review'?'Quotation · Client review':'Quotation · Sent'):(SX_STEP[o.step]||[o.stage])[0]; }
 const SX_STEP={fu:['Follow-up','p-prog'],quote:['Quotation','p-run'],deal:['Deal','p-in'],lost:['Lost','p-bad']};
 function sxStepPill(o){ const won=o.stage==='Closed-Won', x=SX_STEP[o.step]||[o.stage,'p-out']; return `<span class="pill ${won?'p-in':x[1]}">${esc(won?'Won 🎉':x[0])}</span>`; }
 function sxDealRow(o){ const d=o.data||{}, won=o.stage==='Closed-Won'; return `<button class="al" onclick="sxOpp('${esc(o.id)}')"><span class="tx"><b dir="auto">${bd(o.store)}</b><span>${o.value?sxMoney(o.value,o.cur):''}${d.order?' · Order '+esc(d.order):''}</span></span><span class="pill ${won?'p-in':'p-prog'}">${won?'Won 🎉':'Order in approval'}</span></button>`; }
@@ -62,7 +65,7 @@ async function sxOpp(id,o){
   o=o||sxOppFind(id);
   if(!o){ try{ S.cache.sxp=await call('salesMine'); }catch(e){} o=sxOppFind(id); }
   if(!o) return toast('الفرصة دي مش موجودة');
-  S.sx.opp=o; const d=o.data||{}, F=sxF()||{}, mine=o.owner===S.user.username||F.mgr, won=o.stage==='Closed-Won';
+  S.sx.opp=o; S.sx.dfBack=''; const d=o.data||{}, F=sxF()||{}, mine=o.owner===S.user.username||F.mgr, won=o.stage==='Closed-Won';
   const steps=[['fu','Follow-up','📞'],['quote','Quotation','🧾'],['deal','Deal','💼']], ix=steps.findIndex(x=>x[0]===o.step);
   const acts=[];
   if(mine&&o.step==='fu') acts.push(`<button class="btn primary" onclick="sxOppQuote()">🧾 Make quotation</button>`);
@@ -91,7 +94,7 @@ async function sxOppQuote(){
 async function sxOppAccept(){
   const o=S.sx.opp, qid=(o.data||{}).qid; if(!qid) return;
   try{ const q=await call('salesQuoteGet',{id:qid});
-    if(q.status==='sent'){ await call('salesQuoteAct',{id:qid,act:'accept'}); toast('مبروك! العميل وافق 🎉 كمّل الأوردر'); sxPipeReload(); }
+    if(q.status==='sent'||q.status==='review'){ await call('salesQuoteAct',{id:qid,act:'accept'}); toast('مبروك! العميل وافق 🎉 كمّل الأوردر'); sxPipeReload(); }
     sxOrNew(qid); }catch(e){ $('opE').textContent=e.message; }
 }
 function sxOppLostAsk(){
@@ -102,4 +105,21 @@ async function sxOppLost(){
   const r=$('opLR').value; if(!r){ $('opE').textContent='اختار السبب'; return; }
   const done=sxBusy($('opLB'));
   try{ const o=await call('salesOppStage',{id:S.sx.opp.id,stage:'Closed-Lost',lost:r}); toast('اتسجلت Lost'); sxPipeReload(); sxOpp(o.id,o); }catch(e){ done(); $('opE').textContent=e.message; }
+}
+
+/* متابعة جوه شاشة العرض + Client review (2026-12-05) */
+function sxQtFuBox(q){
+  const o=S.sx.qOpp; if(!o||!o.fuOpen) return '';
+  S.sx.opp=o; S.sx.dfBack=q.id;
+  return sxDfBox(o);
+}
+function sxQtReviewAsk(){
+  const d=new Date(); d.setDate(d.getDate()+2); const v=d.toISOString().slice(0,10);
+  $('qvAsk').innerHTML=`<div class="sx-book" style="margin-top:10px"><b>👀 The client is studying the quotation</b><div class="row"><div><label for="qvBy">He will reply by <span class="muted" style="font-weight:400">· optional</span></label><input id="qvBy" type="date" value="${v}" min="${new Date().toISOString().slice(0,10)}"></div><div style="flex:2"><label for="qvN">Note</label><input id="qvN" dir="auto" placeholder="e.g. Studying it with his partner"></div></div>
+    <div class="mfoot"><button class="btn ghost small" onclick="$('qvAsk').innerHTML=''">Cancel</button><span class="spacer"></span><button class="btn primary small" onclick="sxQtReview()">Save</button></div></div>`;
+}
+async function sxQtReview(){
+  const by=$('qvBy').value?new Date($('qvBy').value+'T11:00:00').getTime():0;
+  try{ const q=await call('salesQuoteAct',{id:S.sx2.q.id,act:'review',by,note:$('qvN').value}); toast('اتسجل إن العميل بيدرس العرض 👀'); try{ S.cache.sxp=await call('salesMine'); }catch(e){} sxPipeReload(); sxQtView(q.id); }
+  catch(e){ $('qvE').textContent=e.message; }
 }

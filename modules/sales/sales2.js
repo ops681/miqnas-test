@@ -3,7 +3,7 @@
    · Quotes & Orders (الأوردر ودورة الاعتماد: Sales Manager ← Finance ← AM & Ops ← العقد والمشاريع لوحدهم).
    الأسماء بتبدأ بـ sxCat / sxQt / sxOr عشان متتخبطش مع المرحلة 1. */
 S.sx2={cat:null,catAt:0,ordTab:'wait'};
-const SX_QST={draft:['Draft','p-out'],pending:['Waiting approval','p-absent'],approved:['Approved · ready to send','p-prog'],declined:['Declined','p-bad'],sent:['Sent to client','p-run'],accepted:['Client accepted','p-in'],rejected:['Client rejected','p-bad'],superseded:['Old version','p-na'],ordered:['Ordered','p-in']};
+const SX_QST={draft:['Draft','p-out'],pending:['Waiting approval','p-absent'],approved:['Approved · ready to send','p-prog'],declined:['Declined','p-bad'],sent:['Sent to client','p-run'],review:['Client review','p-yel'],accepted:['Client accepted','p-in'],rejected:['Client rejected','p-bad'],superseded:['Old version','p-na'],ordered:['Ordered','p-in']};
 const SX_OST={open:['In approval','p-prog'],returned:['Returned','p-absent'],rejected:['Rejected','p-bad'],done:['Done','p-in']};
 const sxQtPill=q=>{ const x=q.expired?['Expired','p-out']:(SX_QST[q.status]||[q.status,'p-out']); return `<span class="pill ${x[1]}">${esc(x[0])}</span>`; };
 const sxOrPill=r=>{ const x=SX_OST[r.status]||[r.status,'p-out']; return `<span class="pill ${x[1]}">${esc(r.status==='open'?r.stepName:x[0])}</span>`; };
@@ -63,7 +63,7 @@ async function sxQtEdit(oppId,qid){
   let C,Q=null; try{ C=await sxCatGet(); if(qid) Q=await call('salesQuoteGet',{id:qid}); }catch(e){ return sxErr(e); }
   S.sx2.qe={opp:oppId,id:qid||'',lines:Q?Q.lines.map(l=>Object.assign({},l)):[],cur:Q?Q.cur:C.currency};
   const pay=Q?Q.pay:{t:(C.pays[0]||{}).id||''}, valid=Q?Q.valid:new Date(Date.now()+C.quoteDays*864e5).toISOString().slice(0,10);
-  const sentNote=Q&&['sent','accepted','rejected'].indexOf(Q.status)>=0?`<div class="sx-note">This version was already sent to the client. Saving makes <b>v${Q.ver+1}</b> and keeps v${Q.ver} as it is.</div>`:'';
+  const sentNote=Q&&['sent','review','accepted','rejected'].indexOf(Q.status)>=0?`<div class="sx-note">This version was already sent to the client. Saving makes <b>v${Q.ver+1}</b> and keeps v${Q.ver} as it is.</div>`:'';
   $('modalRoot').innerHTML=`<div class="modal" onclick="if(event.target===this)closeModal()"><div class="card" style="max-width:980px">
     <div style="display:flex;gap:10px;align-items:flex-start"><h2 style="margin:0;flex:1">${Q?'Edit '+esc(Q.id):'New quotation'}${Q&&Q.store?` <span class="muted" style="font-weight:400" dir="auto">· ${bd(Q.store)}</span>`:''}</h2><button class="iconbtn" onclick="closeModal()" aria-label="Close">✕</button></div>${sentNote}
     <div class="tbl-wrap" style="margin-top:12px"><table id="qeT" style="min-width:860px"><tr><th>Service</th><th>Qty</th><th>Months</th><th>Price</th><th>Disc %</th><th style="text-align:right">Amount</th><th></th></tr></table></div>
@@ -113,14 +113,17 @@ async function sxQtSave(){
 /* ================= Quotation view ================= */
 async function sxQtView(id){
   let q; try{ q=await call('salesQuoteGet',{id}); }catch(e){ return sxErr(e); }
+  // صفقة العرض عشان المتابعة جوه العرض
+  S.sx.qOpp=null;
+  if(['sent','review'].indexOf(q.status)>=0){ let o=sxOppFind(q.opp); if(!o){ try{ S.cache.sxp=await call('salesMine'); }catch(e){} o=sxOppFind(q.opp); } S.sx.qOpp=o||null; }
   S.sx2.q=q; const F=sxF()||{}, mgr=F.mgr, mine=q.owner===(S.user&&S.user.username)||mgr;
   const C=await sxCatGet().catch(()=>null);
   const acts=[];
   if(mine&&['draft','approved','declined'].indexOf(q.status)>=0) acts.push(`<button class="btn primary" id="qvS" onclick="sxQtAct('send')">${q.needs.length&&q.status!=='approved'&&!mgr?'Send for approval':'Mark as sent to client'}</button>`);
   if(mgr&&q.status==='pending') acts.push(`<button class="btn primary" onclick="sxQtAct('approve')">Approve</button><button class="btn danger" onclick="sxQtAsk('decline','Why are you declining it?')">Decline</button>`);
-  if(mine&&q.status==='sent') acts.push(`<button class="btn primary" onclick="sxQtAct('accept')">Client accepted ✓</button><button class="btn" onclick="sxQtAsk('reject','Why did the client say no?')">Client rejected</button>`);
+  if(mine&&(q.status==='sent'||q.status==='review')) acts.push(`<button class="btn" onclick="sxQtReviewAsk()">👀 Client reviewing</button><button class="btn primary" onclick="sxQtAct('accept')">Client accepted ✓</button><button class="btn" onclick="sxQtAsk('reject','Why did the client say no?')">Client rejected</button>`);
   if(mine&&q.status==='accepted') acts.push(`<button class="btn primary" onclick="sxOrNew('${esc(q.id)}')">Create order →</button>`);
-  if(mine&&['ordered','superseded'].indexOf(q.status)<0) acts.push(`<button class="btn" onclick="sxQtEdit('${esc(q.opp)}','${esc(q.id)}')">Edit${['sent','accepted','rejected'].indexOf(q.status)>=0?' (new version)':''}</button>`);
+  if(mine&&['ordered','superseded'].indexOf(q.status)<0) acts.push(`<button class="btn" onclick="sxQtEdit('${esc(q.opp)}','${esc(q.id)}')">Edit${['sent','review','accepted','rejected'].indexOf(q.status)>=0?' (new version)':''}</button>`);
   $('modalRoot').innerHTML=`<div class="modal" onclick="if(event.target===this)closeModal()"><div class="card" style="max-width:860px">
     <div style="display:flex;gap:10px;align-items:flex-start"><div style="flex:1"><h2 style="margin:0">${esc(q.id)} <span class="muted" style="font-weight:400" dir="auto">· ${bd(q.store)}</span></h2><div class="sx-tags" style="margin-top:6px">${sxQtPill(q)}<span class="pill p-out">${esc(q.ownerName)}</span>${q.valid?`<span class="pill p-out">Valid until ${fmtD(q.valid)}</span>`:''}</div></div>
       <button class="btn small" onclick="sxQtPrint()">🖨 Print / PDF</button><button class="iconbtn" onclick="closeModal()" aria-label="Close">✕</button></div>
@@ -130,6 +133,7 @@ async function sxQtView(id){
     <div class="sx-qtot"><div><span>Subtotal</span><b>${sxMoney(q.sub,q.cur)}</b></div>${q.disc?`<div><span>Discount ${q.disc}%</span><b>− ${sxMoney(q.sub-q.net,q.cur)}</b></div>`:''}<div><span>Before VAT</span><b>${sxMoney(q.net,q.cur)}</b></div><div><span>VAT ${q.vat}%</span><b>${sxMoney(q.total-q.net,q.cur)}</b></div><div class="big"><span>Total</span><b>${sxMoney(q.total,q.cur)}</b></div></div>
     <div class="sx-info" style="margin-top:10px">${[['Payment terms',q.payName],['Note',q.note]].filter(x=>x[1]).map(x=>`<div><span>${x[0]}</span><b dir="auto">${bd(x[1])}</b></div>`).join('')}</div>
     ${q.versions&&q.versions.length>1?`<h3 style="margin:14px 0 6px">Versions</h3><div class="chips">${q.versions.map(v=>`<button class="${v.id===q.id?'on':''}" onclick="sxQtView('${esc(v.id)}')">v${v.ver} · ${esc((SX_QST[v.status]||[v.status])[0])}</button>`).join('')}</div>`:''}
+    ${sxQtFuBox(q)}
     <div id="qvAsk"></div><div class="err sx-e" id="qvE"></div>
     <div class="mfoot" style="flex-wrap:wrap"><button class="btn small ghost" onclick="sxOpen('${esc(q.m)}')">Merchant 360</button><span class="spacer"></span>${acts.join('')}</div>
     ${q.hist.length?`<details class="sx-hist" style="margin-top:12px"><summary>History</summary>${q.hist.map(h=>`<div class="sx-hr"><span class="muted">${sxDT(h.at)}</span><b>${esc(h.a)}</b><span dir="auto">${bd(h.name||h.u)}${h.n?' · '+bd(h.n):''}</span></div>`).join('')}</details>`:''}
@@ -141,7 +145,7 @@ function sxQtAsk(act,label){
 }
 async function sxQtAct(act,note){
   try{ const q=await call('salesQuoteAct',{id:S.sx2.q.id,act,note:note||''});
-    toast({send:q.status==='pending'?'اتبعت لمدير المبيعات يوافق ✓':'اتعلم إنه اتبعت للعميل ✓',approve:'اتوافق ✓',decline:'اترفض',accept:'مبروك! العميل وافق 🎉',reject:'اتسجل'}[act]||'✓');
+    toast({send:q.status==='pending'?'اتبعت لمدير المبيعات يوافق ✓':'اتعلم إنه اتبعت للعميل ✓',approve:'اتوافق ✓',decline:'اترفض',accept:'مبروك! العميل وافق 🎉',review:'اتسجل إن العميل بيدرس العرض 👀',reject:'اتسجل'}[act]||'✓');
     sxPipeReload&&sxPipeReload(); if(S.view==='slo') viewSxOrd(); sxQtView(q.id); }
   catch(e){ $('qvE').textContent=e.message; }
 }
