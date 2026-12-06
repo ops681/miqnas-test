@@ -331,8 +331,9 @@ async function refreshDash(fresh){
 }
 function startBellPolling(){
   clearTimeout(S.bellT);
-  // كل دقيقتين تقريبًا (± 20 ثانية) عشان الأجهزة ماتطلبش كلها مع بعض
-  const next=()=>{ S.bellT=setTimeout(()=>{ if(document.visibilityState==='visible' && S.token) refreshDash(); next(); }, 100000+Math.floor(Math.random()*40000)); };
+  // كل دقيقتين تقريبًا (± 20 ثانية) عشان الأجهزة ماتطلبش كلها مع بعض.
+  // بس لو الداشبورد مفتوح: عدد الإشعارات بييجي من notifPeek كل دقيقة، وباقي الصفحات بتتحدث من الـ prefetch
+  const next=()=>{ S.bellT=setTimeout(()=>{ if(document.visibilityState==='visible' && S.token && S.view==='dash') refreshDash(); next(); }, 100000+Math.floor(Math.random()*40000)); };
   next();
 }
 
