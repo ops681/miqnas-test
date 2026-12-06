@@ -43,6 +43,7 @@ function sxArRender(){
     <div class="sx-hello-a">${D.mgr?`<button class="btn primary" onclick="sxArChalEdit()">+ New challenge</button>${D.all&&D.all.length?`<button class="btn" onclick="sxArChalList()">Challenges</button>`:''}`:''}<button class="btn ghost" onclick="sxArLoad(1)" aria-label="Refresh">↻</button></div></div>
   ${D.on===false?'<div class="card" style="border-color:var(--warn)">The Arena is turned off for the team. Turn it on in Sales Settings → Arena.</div>':''}
   <div class="chips" style="margin:6px 0 14px">${per.map(x=>`<button class="${S.sx4.per===x[0]?'on':''}" onclick="S.sx4.per='${x[0]}';sxArLoad()">${x[1]}</button>`).join('')}</div>
+  ${sxArPodium(D)}
   ${cele}
   <div class="sx-aws">${aw}</div>
   <div class="sx-2col sx-ar-2">
@@ -158,3 +159,21 @@ function sxAwRow(x,M,dis,who){
 function sxAwAdd(){ const t=document.querySelector('#sxAwT table'); if(!t) return; const b=t.tBodies[0]||t; b.insertAdjacentHTML('beforeend',sxAwRow({i:'🏅',m:'big',who:'all',on:true})); const L=b.querySelectorAll('.sxAwC .aw_t'); if(L.length) L[L.length-1].focus(); }
 function sxAwNames(){ const o={}; document.querySelectorAll('.sxAwB').forEach(tr=>{ o[tr.dataset.k]={t:tr.querySelector('.aw_t').value.trim(),i:tr.querySelector('.aw_i').value.trim()}; }); return o; }
 function sxAwCustom(){ return [...document.querySelectorAll('.sxAwC')].map(tr=>({id:tr.dataset.id,t:tr.querySelector('.aw_t').value.trim(),i:tr.querySelector('.aw_i').value.trim(),m:tr.querySelector('.aw_m').value,who:tr.querySelector('.aw_w').value,min:Number(tr.querySelector('.aw_n').value)||0,on:tr.querySelector('.aw_on').checked})).filter(x=>x.t); }
+
+/* منصة التتويج (2026-12-06): الأول في النص بصورته وتاج، والتاني والتالت على الجنبين */
+function sxArPodium(D){
+  const B=(D.board||[]).filter(r=>(r.pct||0)>0||r.won>0||r.qualified>0).slice(0,3); if(!B.length) return '';
+  const per=S.sx4.per==='month'?new Date().toLocaleString('en-GB',{month:'long'}):(D.perName||'');
+  const card=(r,place)=>{ if(!r) return `<div class="sx-pd sx-pd-${place} empty"><div class="sx-pd-av"><div class="av">?</div></div><b>Up for grabs</b></div>`;
+    const mine=r.u===D.me;
+    return `<div class="sx-pd sx-pd-${place}${mine?' me':''}">
+      ${place===1?'<div class="sx-pd-crown" aria-hidden="true">👑</div>':''}
+      <div class="sx-pd-av"><div class="av" data-u="${esc(r.u)}">${esc(initials(r.name))}</div><span class="sx-pd-m" aria-hidden="true">${place===1?'🥇':place===2?'🥈':'🥉'}</span></div>
+      ${place===1?`<div class="sx-pd-t">Top Achiever · ${esc(per)}</div>`:''}
+      <b class="sx-pd-n" dir="auto">${esc(r.name)}${mine?' <em>(you)</em>':''}</b>
+      <small>${esc(SX_ARK[r.kind]||r.kind)}</small>
+      <div class="sx-pd-p">${r.pct!=null?r.pct+'%':'—'}<span>${r.pct!=null?'of '+esc(sxArTk[r.tk]||'target'):'no target'}</span></div>
+      <div class="sx-pd-s"><div><b>${r.won}</b><small>deals</small></div><div><b>${r.qualified}</b><small>meetings</small></div></div>
+      <div class="sx-pd-base">${place}</div></div>`; };
+  return `<div class="sx-pdm" aria-label="Top 3">${card(B[1],2)}${card(B[0],1)}${card(B[2],3)}</div>`;
+}
