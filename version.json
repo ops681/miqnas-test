@@ -1,5 +1,5 @@
 {
- "v": "2026-12-06.2",
+ "v": "2026-12-10.1",
  "css": [
   "core/styles.css",
   "modules/briefs/briefs.css",
@@ -36,6 +36,7 @@
   "modules/people/peopledash.js",
   "modules/people/teamact.js",
   "modules/settings/settings.js",
+  "modules/settings/hrsync.js",
   "modules/settings/health.js",
   "modules/blockers/blockers.js",
   "modules/projects/projects.js",
