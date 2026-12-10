@@ -169,7 +169,8 @@ let draft=null, saveTimer=null, saving=false, again=false, lastSaved=null;
 const API_MAP={listBriefs:()=>["briefList",{}],getBrief:(_,id)=>["briefGet",{id}],saveBrief:(_,brief)=>["briefSave",{brief}],deleteBrief:(_,id)=>["briefDelete",{id}],exportAll:()=>["briefExport",{}],importBriefs:(_,list)=>["briefImport",{list}]};
 function api(fn,...args){ const [a,p]=API_MAP[fn](...args); return window.erpCall(a,p); }
 const canEditB = b => !!b && (isAdmin || (myRole==="am" && b.owner===me));
-const canSeeAccess = () => myRole!=="team" || seeAccess;
+// السيرفر هو اللي بيقرر: بيشيل الأكسيس ويحط noAccess للي مالوش (المسمى الوظيفي "Sees brief access" أو صح الموظف أو الصلاحية)
+const canSeeAccess = () => { if(myRole!=="team"||seeAccess) return true; const b=route&&route.id?briefs.get(route.id):null; return !!(b && !b.partial && !b.noAccess); };
 function setHash(id){ try{ history.replaceState(null,"", id ? "#brief="+id : location.pathname+location.search); }catch(e){} }
 
 function go(r){
