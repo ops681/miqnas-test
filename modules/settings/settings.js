@@ -20,7 +20,7 @@ const SET_GROUPS=[
     ['loc_min','Location every','How often the location is taken during the shift','minutes']],'att']
 ];
 // أقسام صفحة الإعدادات: [id, الاسم, الأيقونة, فيه حقول بتتحفظ بـ Save changes؟]
-const SET_SECS=[['co','الشركة','🏢',1],['att','الحضور والبصمة','⏱',1],['proj','المشاريع والتاسكات','📁',1],['kpi','KPIs & Capacity','📊',0],['notif','الإشعارات','🔔',0],['sec','الأمان','🔒',1],['sys','النظام','🛠',0]];
+const SET_SECS=[['co','الشركة','🏢',1],['att','الحضور والبصمة','⏱',1],['proj','المشاريع والتاسكات','📁',1],['kpi','KPIs & Capacity','📊',0],['notif','الإشعارات','🔔',0],['sec','الأمان','🔒',1],['hrs','ربط نظام الـ HR','🔄',0],['sys','النظام','🛠',0]];
 function setSecNow(){ let k=''; try{ k=load('erp_setsec')||''; }catch(e){} return SET_SECS.some(x=>x[0]===k)?k:'co'; }
 function setSecGo(k){
   try{ store('erp_setsec',k); }catch(e){}
@@ -43,7 +43,7 @@ function renderSettings(v){
   const on=setSecNow();
   $('main').innerHTML=`<div class="set-wrap"><nav class="set-nav" aria-label="Settings sections">${SET_SECS.map(x=>`<button type="button" data-k="${x[0]}" class="${x[0]===on?'on':''}" onclick="setSecGo('${x[0]}')"><span>${x[2]}</span>${esc(x[1])}</button>`).join('')}</nav>
   <div id="setBody" data-on="${on}">
-  <div id="setBrand" data-s="co"></div><div id="setPlat" data-s="co"></div><div id="setAlerts" data-s="notif"></div><div id="setPush" data-s="notif"></div><div id="setSec" data-s="sec"></div><div id="setKpi" data-s="kpi"></div><div id="setMove" data-s="sys"></div>
+  <div id="setBrand" data-s="co"></div><div id="setPlat" data-s="co"></div><div id="setAlerts" data-s="notif"></div><div id="setPush" data-s="notif"></div><div id="setSec" data-s="sec"></div><div id="setKpi" data-s="kpi"></div><div id="setHrs" data-s="hrs"></div><div id="setMove" data-s="sys"></div>
   ${SET_GROUPS.map(g=>`<div class="card flush" data-s="${g[3]}"><div class="chead" style="flex-direction:column;align-items:flex-start;gap:2px"><h2>${g[0]}</h2><div class="muted" style="font-size:13px">${g[1]}</div></div>
     ${g[2].map(it=>`<div class="set"><div class="tx"><label for="st_${it[0]}">${it[1]}</label><div>${it[2]}</div></div><input type="number" min="1" id="st_${it[0]}" value="${esc(v[it[0]])}"><span class="u">${it[3]}</span></div>`).join('')}</div>`).join('')}
   <div class="card flush" data-s="sec"><div class="chead" style="flex-direction:column;align-items:flex-start;gap:2px"><h2>Sign-in security</h2><div class="muted" style="font-size:13px">Turn off only in an emergency</div></div>
@@ -84,7 +84,7 @@ function renderSettings(v){
   $('setSave').onclick=saveSettings; setSecGo(on);
   const mark=e=>{ const t=e.target; if(t&&t.id&&t.id.indexOf('st_')===0){ t.classList.add('chg'); setDirty(true); } };
   $('setBody').addEventListener('input',mark); $('setBody').addEventListener('change',mark);
-  setBrandCard(); setAlertsCard(); setSecCard(); setPushCard(); if(typeof setKpiCard==='function') setKpiCard(); setPlatCard(); setMoveCard();
+  setBrandCard(); setAlertsCard(); setSecCard(); setPushCard(); if(typeof setKpiCard==='function') setKpiCard(); setPlatCard(); setMoveCard(); if(typeof setHrsCard==='function') setHrsCard();
 }
 /* ----- هوية الشركة ----- */
 function setBrandCard(){
