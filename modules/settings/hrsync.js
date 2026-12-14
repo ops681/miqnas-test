@@ -60,7 +60,7 @@ function hrsLastHTML(L){
   if(!L) return '<div class="muted" style="font-size:12.5px">لسه مااتبعتش حاجة.</div>';
   const when=new Date(L.at).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
   const pill=(c,t)=>`<span class="pill ${c}">${t}</span>`;
-  return `<div style="font-size:13px;line-height:2">آخر إرسال: <b>${when}</b> · ${L.why==='auto'?'تلقائي':'يدوي ('+esc(L.by)+')'} · ${esc(L.from)}${L.to!==L.from?' → '+esc(L.to):''}<br>
+  return `<div style="font-size:13px;line-height:2">آخر إرسال: <b>${when}</b> · ${L.why==='auto'?'تلقائي':L.why==='auto+requests'?'تلقائي + طلبات اتوافق عليها':'يدوي ('+esc(L.by)+')'} · ${esc(L.from)}${L.to!==L.from?' → '+esc(L.to):''}<br>
     ${L.error?pill('p-bad','✗ '+esc(L.error)):''} ${pill('p-in','اتكتب '+L.written)} ${pill('p-out','اتبعت '+L.sent)} ${pill('p-out','من غير تغيير '+L.same)}
     ${L.held&&L.held.length?pill('p-yel','مستني مراجعة الـ HR '+L.held.length):''}</div>
     ${L.held&&L.held.length?`<div class="muted" style="font-size:12px">أيام الـ HR عدّلها بإيده وإحنا عندنا غيرها (هو بيختار): ${L.held.slice(0,30).map(h=>`<code>${esc(h.code)}</code> ${esc(h.date)}`).join(' · ')}</div>`:''}
