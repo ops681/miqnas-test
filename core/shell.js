@@ -177,7 +177,10 @@ function startApp(){
 }
 
 function briefFromHash(){ const m=(location.hash||'').match(/^#brief=(b[a-z0-9]{6,30})$/); return m? m[1] : null; }
-window.addEventListener('hashchange',()=>{ const id=briefFromHash(); if(id && S.user && navFor(S.user).some(n=>n.id==='briefs') && S.view!=='briefs') go('briefs',{id}); });
+window.addEventListener('hashchange',()=>{ const id=briefFromHash(); if(!id || !S.user || !navFor(S.user).some(n=>n.id==='briefs')) return;
+  // لينك بريف تاني اتفتح في نفس التاب: لازم الصفحة تتغير معاه (كانت بتفضل على العميل القديم)
+  if(S.view==='briefs' && BriefModule.showing()===id) return;
+  go('briefs',{id}); });
 
 function go(v,opts){
   if(S.view==='briefs' && v!=='briefs' && window.BriefModule) BriefModule.leave();

@@ -165,7 +165,7 @@ let me=null, myName="", canWrite=false, isAdmin=false, myRole="", seeAccess=fals
 let backTo=null, asgEdit=false;
 const session="";
 let briefs=new Map(), loaded=false, route={v:"list"}, query="", amFilter="", confirmDel=false;
-let draft=null, saveTimer=null, saving=false, again=false, lastSaved=null;
+let draft=null, saveTimer=null, flushQ=Promise.resolve(), lastSaved=null, loadErr="", loadedAt=0;
 const API_MAP={listBriefs:()=>["briefList",{}],getBrief:(_,id)=>["briefGet",{id}],saveBrief:(_,brief)=>["briefSave",{brief}],deleteBrief:(_,id)=>["briefDelete",{id}],exportAll:()=>["briefExport",{}],importBriefs:(_,list)=>["briefImport",{list}]};
 function api(fn,...args){ const [a,p]=API_MAP[fn](...args); return window.erpCall(a,p); }
 const canEditB = b => !!b && (isAdmin || (myRole==="am" && b.owner===me));
@@ -178,12 +178,15 @@ function go(r){
   qEdit=false;
   if(!(r.v==="view"&&backTo&&r.id===backTo.brief) && !(r.v==="edit"&&backTo&&r.id===backTo.brief)) backTo=null;
   if(r.v!=="view"||r.id!==route.id) asgEdit=false;
+  if(r.v==="view") markStale(r.id);
   route=r; confirmDel=false;
   setHash(r.v==="view"?r.id:"");
   if(r.v==="list") loadList();
   render(); window.scrollTo(0,0);
 }
 
+// البريف بيتجاب من السيرفر في كل فتحة: مفيش عرض لنسخة متخزنة قبل كده (2026-12-28)
+function markStale(id){ const b=briefs.get(id); if(b&&!b.partial) briefs.set(id,Object.assign({},b,{partial:true})); }
 const amOf = b => String((b.answers&&b.answers.am_name)||"").trim() || b.amName || "";
 
 function render(){
@@ -231,9 +234,14 @@ function newBrief(){
   draft={id,isNew:true,am:me,status:"draft",thumb:"",createdAt:Date.now(),answers:{brief_date:today, am_name: myRole==="am"?myName:""}};
   route={v:"edit",id}; render(); window.scrollTo(0,0);
 }
-function editBrief(id){
-  const b=briefs.get(id); if(!b) return;
-  draft={id,logo:b.logo||"",thumb:b.thumb||"",am:b.owner||me,status:b.status||"draft",createdAt:b.createdAt||Date.now(),answers:JSON.parse(JSON.stringify(b.answers||{}))};
+// التعديل دايمًا على أحدث نسخة من السيرفر، وبنفتكر الأصل عشان نبعت الخانات اللي اتغيرت بس
+async function editBrief(id,withQ){
+  let b; app.innerHTML=`<div class="note">Loading brief...</div>`;
+  try{ await flushQ; b=await api("getBrief",session,id); if(b.layout){ window.MQ_BQL=b.layout; delete b.layout; } }
+  catch(e){ toast("ماقدرتش أفتح البريف للتعديل. "+e.message); if(route.v==="view"&&route.id===id) render(); return; }
+  if(route.v!=="view"||route.id!==id) return;
+  briefs.set(id,b); qEdit=!!withQ;
+  draft={id,base:b.updatedAt||0,orig:JSON.stringify(b.answers||{}),logo0:b.logo||"",logo:b.logo||"",thumb:b.thumb||"",am:b.owner||me,status:b.status||"draft",createdAt:b.createdAt||Date.now(),answers:JSON.parse(JSON.stringify(b.answers||{}))};
   route={v:"edit",id}; render(); window.scrollTo(0,0);
 }
 
@@ -293,7 +301,7 @@ function renderForm(){
   $("#logofile").onchange=e=>{const f=e.target.files[0]; if(f) setLogo(f);};
   const ld=$("#logodel"); if(ld) ld.onclick=()=>{draft.logo=""; draft.thumb=""; changed(true);};
   const dz=$("#logodrop"); if(dz){ dz.ondragover=e=>{e.preventDefault();dz.classList.add("over");}; dz.ondragleave=()=>dz.classList.remove("over"); dz.ondrop=e=>{e.preventDefault();dz.classList.remove("over");const f=e.dataTransfer.files[0]; if(f) setLogo(f);}; }
-  $("#finish").onclick=async()=>{ if(!filled(a.store_name)){toast("اكتب اسم المتجر الأول");$("#f_store_name").focus();return;} draft.status="done"; const dd=draft; draft=null; await flush(true, dd); const id=dd.id; go({v:"view",id}); };
+  $("#finish").onclick=async()=>{ if(!filled(a.store_name)){toast("اكتب اسم المتجر الأول");$("#f_store_name").focus();return;} draft.status="done"; const dd=draft, fb=$("#finish"); fb.disabled=true; const ok=await flush(true, dd); if(!ok){ fb.disabled=false; return; } draft=null; go({v:"view",id:dd.id}); };
   const qe=$("#qedit"); if(qe) qe.onclick=()=>{ qEdit=!qEdit; const y=window.scrollY; renderForm(); window.scrollTo(0,y); };
   bindForm();
   if(qEdit) bindQEdit();
@@ -481,21 +489,26 @@ function setLogo(file){
   rd.readAsDataURL(file);
 }
 function bodyOf(d){const a=d.answers,p=progress(a);const am=isAdmin?((window.MQ_AMS||[]).find(x=>x.name===a.am_name)||{}).u||"":"";return {id:d.id,status:d.status,logo:okLogo(d.logo)?d.logo:"",thumb:okLogo(d.thumb)?d.thumb:"",progress:p.pct,createdAt:d.createdAt,answers:a,am};}
-async function flush(force, d=draft){
+function changedKeys(d){ const o=d.orig?JSON.parse(d.orig):{}, a=d.answers; return [...new Set([...Object.keys(o),...Object.keys(a)])].filter(k=>JSON.stringify(o[k])!==JSON.stringify(a[k])); }
+// الحفظ واحد ورا واحد، وبيرجّع true لو اتحفظ
+function flush(force, d=draft){
   clearTimeout(saveTimer);
-  if(!d||!me) return;
-  if(!filled(d.answers.store_name)){const sv=$("#saved"); if(sv) sv.textContent="هيتحفظ أول ما تكتب اسم المتجر"; return;}
-  if(saving){again=d;return;}
-  saving=true;
+  if(!d||!me) return Promise.resolve(false);
+  return flushQ=flushQ.then(()=>flushOne(d)).catch(()=>false);
+}
+async function flushOne(d){
+  if(!filled(d.answers.store_name)){const sv=$("#saved"); if(sv&&draft===d) sv.textContent="هيتحفظ أول ما تكتب اسم المتجر"; return false;}
   try{
-    const body=bodyOf(d); const r=await api("saveBrief",session,body);
-    d.isNew=false; d.am=r.owner;
+    const body=JSON.parse(JSON.stringify(bodyOf(d))), logo=d.logo||"";
+    if(d.base){ body.base=d.base; body.keys=changedKeys(d); body.logoCh=logo!==(d.logo0||""); }
+    const r=await api("saveBrief",session,body);
+    d.isNew=false; d.am=r.owner; d.base=r.updatedAt; d.orig=JSON.stringify(body.answers); d.logo0=logo;
     const prev=briefs.get(d.id)||{};
-    briefs.set(d.id,{...body,id:d.id,owner:r.owner,assigned:prev.assigned||[],canEdit:true,store:String(body.answers.store_name||"").trim(),client:String(body.answers.client_name||"").trim(),amName:String(body.answers.am_name||"").trim()||(briefs.get(d.id)||{}).amName||myName,updatedAt:r.updatedAt,partial:false});
+    briefs.set(d.id,{...body,id:d.id,owner:r.owner,assigned:prev.assigned||[],canEdit:true,store:String(body.answers.store_name||"").trim(),client:String(body.answers.client_name||"").trim(),amName:String(body.answers.am_name||"").trim()||prev.amName||myName,updatedAt:r.updatedAt,partial:true});
     lastSaved=new Date(); const sv=$("#saved"); if(sv&&draft===d) sv.textContent="اتحفظ "+lastSaved.toLocaleTimeString("ar-EG",{hour:"numeric",minute:"2-digit"});
+    return true;
   }
-  catch(e){ const sv=$("#saved"); if(sv) sv.textContent="ماتحفظش. "+(e.message||"اتأكد من النت وجرّب تكتب تاني"); }
-  finally{ saving=false; if(again){const n=again; again=false; flush(false, n);} }
+  catch(e){ const m="ماتحفظش. "+(e.message||"اتأكد من النت وجرّب تكتب تاني"), sv=$("#saved"); if(sv&&draft===d) sv.textContent=m; toast(m); return false; }
 }
 const credStr = o => { o=o||{}; const parts=[]; if(o.l) parts.push("لينك: "+o.l); parts.push("يوزر: "+(o.u||"—")); parts.push("باسورد: "+(o.p||(o.pSet?"(محفوظ في السيستم)":"—"))); return parts.join(" | "); };
 function linkify(text){
@@ -568,13 +581,32 @@ function sectionsHTML(a,pdf){let prevGroup=null;return `${secsFor(a).map(s=>{con
       if(it.type==="checks") return `<div class="vq"><dt>${esc(it.label)}</dt><dd><div class="tags">${it.options.map(o=>`<span class="tag${(v||[]).includes(o)?"":" off"}">${esc(o)}</span>`).join("")}</div></dd></div>`;
       const shown=Array.isArray(v)?v.join("، "):(it.type==="date"&&v?fmtDate(v):v);
       const isLink=it.type==="url"&&/^https?:\/\//i.test(v||"");
-      return `<div class="vq"><dt>${esc(it.label)}</dt><dd class="${filled(v)?"":"none"}"${it.ltr||it.type==="url"?' dir="ltr" style="text-align:right"':""}>${filled(v)?(isLink?`<a href="${esc(v)}" target="_blank" rel="noopener" style="color:var(--accent)">${esc(v)}</a>`:linkify(shown)):"—"}</dd></div>`;}).join("")}
+      return `<div class="vq"><dt>${esc(it.label)}</dt><dd class="${filled(v)?"":"none"}"${it.ltr||it.type==="url"?' dir="ltr" style="text-align:right"':""}>${filled(v)?(isLink?`<a href="${esc(v)}"${!pdf&&DRIVE_KEYS.includes(it.id)?` data-drive="${esc(it.id)}"`:""} target="_blank" rel="noopener" style="color:var(--accent)">${esc(v)}</a>`:linkify(shown)):"—"}</dd></div>`;}).join("")}
   </dl></div></section>`;}).join("")}${hiddenHTML(a)}`;}
+const DRIVE_KEYS=["drive","docs_drive"];
+// قبل ما الدرايف يفتح: اللينك بيتجاب من السيرفر وقت الضغط، وبيظهر اسم العميل عشان مانفتحش درايف عميل تاني
+async function driveGo(id,key){
+  const root=document.getElementById("modalRoot"), box=h=>{ root.innerHTML=`<div class="modal" onclick="if(event.target===this)closeModal()"><div class="card" id="drvBox" style="max-width:480px" dir="rtl">${h}</div></div>`; };
+  box(`<div class="muted">بيجيب اللينك من البريف...</div>`);
+  let d;
+  try{
+    try{ d=await window.erpCall("driveOpen",{brief:id,key}); }
+    catch(e){ if(!/غير معروفة/.test(e.message||"")) throw e; const b=await window.erpCall("briefGet",{id}); d={url:(b.answers||{})[key]||"",store:b.store,client:b.client,zid:(b.answers||{}).zid_id||""}; }
+  }catch(e){ if(document.getElementById("drvBox")) box(`<h2 style="margin:0 0 8px">ماقدرتش أفتح الدرايف</h2><p class="err">${esc(e.message)}</p><div class="mfoot"><span class="spacer"></span><button class="btn" onclick="closeModal()">إغلاق</button></div>`); return; }
+  if(!document.getElementById("drvBox")) return;
+  if(!/^https?:\/\//i.test(d.url||"")){ box(`<h2 style="margin:0 0 8px">مفيش لينك درايف</h2><p class="muted">خانة الدرايف في بريف «${esc(d.store||"")}» فاضية دلوقتي.</p><div class="mfoot"><span class="spacer"></span><button class="btn" onclick="closeModal()">إغلاق</button></div>`); return; }
+  const row=(k,v)=>v?`<div style="display:flex;gap:10px;padding:6px 0"><span class="muted" style="min-width:90px">${k}</span><b><bdi>${esc(v)}</bdi></b></div>`:"";
+  box(`<div class="muted" style="font-size:13px">هتفتح ${key==="docs_drive"?"درايف الورق الرسمي":"الدرايف"} بتاع</div><h2 id="drvStore" style="margin:4px 0 10px;font-size:26px">${esc(d.store||"—")}</h2>
+    ${row("العميل",d.client)}${row("Store ID",d.zid)}${row("اسم الفولدر",d.folder)}${row("جوه فولدر",d.parent)}
+    <p style="margin:10px 0 0;font-size:14px">⚠️ اتأكد إن ده المتجر اللي بتشتغل عليه، خصوصًا قبل الحساب البنكي والورق الرسمي.</p>
+    <div class="mfoot"><button class="btn" onclick="closeModal()">مش هو، ارجع</button><span class="spacer"></span><a class="btn primary" id="drvGo" href="${esc(d.url)}" target="_blank" rel="noopener" onclick="setTimeout(closeModal,50)">أيوه، افتح درايف «${esc(d.store||"")}»</a></div>`);
+}
+window.driveGo=driveGo;
 function renderView(){
   const b=briefs.get(route.id);
   const src=b;
   if(b&&b.partial){ app.innerHTML=`<div class="note">Loading brief...</div>`; loadFull(b.id); return; }
-  if(!b){app.innerHTML= loaded?`<div class="note">This brief doesn't exist or isn't shared with you. <button class="btn" id="back">All Briefs</button></div>`:`<div class="note">Loading brief...</div>`; const bk=$("#back"); if(bk) bk.onclick=()=>go({v:"list"}); return;}
+  if(!b){app.innerHTML= loaded?`<div class="note">${loadErr?esc(loadErr):"This brief doesn't exist or isn't shared with you."} <button class="btn" id="back">All Briefs</button></div>`:`<div class="note">Loading brief...</div>`; const bk=$("#back"); if(bk) bk.onclick=()=>go({v:"list"}); return;}
   const a=b.answers||{};
   app.innerHTML=`
   <div class="topbar"><button class="btn ghost" id="back">← ${backTo&&backTo.brief===b.id?esc(backTo.label):"All Briefs"}</button></div>
@@ -592,8 +624,9 @@ ${headHTML(b)}
   ${b.pnotes&&b.pnotes.length&&typeof pnotesRO==="function"?pnotesRO(b.pnotes,"Project notes"):""}
   ${sectionsHTML(a)}`;
   const bk=$("#back"); if(bk) bk.onclick=()=>{ if(backTo&&backTo.brief===b.id){ const t=backTo; backTo=null; t.back(); } else go({v:"list"}); };
+  app.querySelectorAll("a[data-drive]").forEach(x=>{ x.onclick=x.onauxclick=e=>{ e.preventDefault(); driveGo(b.id,x.dataset.drive); }; });
   const ed=$("#edit"); if(ed) ed.onclick=()=>editBrief(src.id);
-  const qe2=$("#qedit2"); if(qe2) qe2.onclick=()=>{ editBrief(src.id); qEdit=true; renderForm(); };
+  const qe2=$("#qedit2"); if(qe2) qe2.onclick=()=>editBrief(src.id,true);
   $("#copytxt").onclick=()=>copy(briefText(b));
   const pb=$("#pdf"); if(pb) pb.onclick=()=>exportPDF(b,pb);
   app.querySelectorAll("[data-reveal]").forEach(btn=>btn.onclick=async()=>{const sp=btn.parentElement.querySelector("[data-secret]"); const hidden=sp.textContent.startsWith("••");
@@ -673,19 +706,25 @@ function primeList(r){
   if(!r||!r.briefs) return;
   if(r.partners) window.MQ_PARTNERS=r.partners; if(r.platforms) window.MQ_PLATFORMS=r.platforms; if(r.ams) window.MQ_AMS=r.ams; if(r.layout) window.MQ_BQL=r.layout;
   const m=new Map(); for(const b of r.briefs){ const old=briefs.get(b.id); m.set(b.id, old&&!old.partial&&old.updatedAt>=b.updatedAt?old:b); }
-  briefs=m; loaded=true;
+  briefs=m; loaded=true; refreshOpen();
 }
 async function loadList(){
   if(!me) return;
   try{ const r=await api("listBriefs",session); if(r&&r.partners) window.MQ_PARTNERS=r.partners; if(r&&r.platforms) window.MQ_PLATFORMS=r.platforms; if(r&&r.ams) window.MQ_AMS=r.ams; if(r&&r.layout) window.MQ_BQL=r.layout; try{ if(typeof S!=="undefined"&&S.cache){ S.cache.briefs=r; S.fetched.briefs=Date.now(); if(window.saveCache) saveCache(); } }catch(e){}
     const m=new Map(); for(const b of r.briefs){ const old=briefs.get(b.id); m.set(b.id, old&&!old.partial&&old.updatedAt>=b.updatedAt?old:b); }
-    briefs=m; loaded=true; if(route.v==="list"||(route.v==="view"&&!briefs.has(route.id))) render(); }
+    briefs=m; loaded=true; if(route.v==="list"||(route.v==="view"&&!briefs.has(route.id))) render(); else refreshOpen(); }
   catch(e){ if(!/SESSION|الجلسة/.test(e.message)){ loaded=true; if(route.v==="list") app.innerHTML=`<div class="note">ماقدرتش أحمّل البريفات. ${esc(e.message)}</div>`; } }
 }
-async function loadFull(id){
-  try{ const b=await api("getBrief",session,id); if(b.layout){ window.MQ_BQL=b.layout; delete b.layout; } briefs.set(id,b); }
-  catch(e){ briefs.delete(id); loaded=true; }
-  if(route.v==="view"&&route.id===id) render();
+// البريف المفتوح اتعدّل عند حد تاني؟ يتجاب من جديد لوحده
+function refreshOpen(){ if(route.v!=="view"||asgEdit||typeof S==="undefined"||S.view!=="briefs") return; const b=briefs.get(route.id); if(b&&b.partial) loadFull(route.id); }
+document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible"&&route.v==="view"&&route.id&&!asgEdit&&!confirmDel&&typeof S!=="undefined"&&S.view==="briefs"&&S.token&&Date.now()-loadedAt>5000) loadFull(route.id); });
+const loadingFull={};
+function loadFull(id){ return loadingFull[id]||(loadingFull[id]=loadFull0(id).finally(()=>{ delete loadingFull[id]; })); }
+async function loadFull0(id){
+  loadErr="";
+  try{ await flushQ; const b=await api("getBrief",session,id); if(b.layout){ window.MQ_BQL=b.layout; delete b.layout; } briefs.set(id,b); loadedAt=Date.now(); }
+  catch(e){ briefs.delete(id); loaded=true; loadErr=e.message||""; }
+  if(route.v==="view"&&route.id===id&&typeof S!=="undefined"&&S.view==="briefs") render();
 }
 function assignHTML(b){
   if(!b) return "";
@@ -714,9 +753,11 @@ function bindAssign(b){
     catch(e){ toast(e.message); sv.disabled=false; sv.textContent="Save Team"; } };
 }
 window.BriefModule={
+  showing(){ return route.v==="list"?"":route.id; },
   prime(r){ if(me) { primeList(r); if(app&&route.v==="list"&&typeof S!=="undefined"&&S.view==="briefs") render(); } },
   enter(el,user,opts){
     const has=p=>typeof can==="function"?can(p):(user.perms||[]).indexOf(p)>=0;
+    if(route.v==="edit"&&draft) flush(false,draft); draft=null;
     app=el; me=user.username; myName=user.name; isAdmin=has("briefs.manage_all");
     myRole=isAdmin?"admin":has("briefs.manage_own")?"am":"team";
     canWrite=isAdmin||myRole==="am"; seeAccess=!!user.seeAccess||has("briefs.access_all");
@@ -724,7 +765,7 @@ window.BriefModule={
     if(!loaded && typeof S!=="undefined" && S.cache && S.cache.briefs) primeList(S.cache.briefs);
     const id=opts&&opts.id;
     backTo=id&&opts.back?{brief:id,label:opts.back.label,back:opts.back.go}:null; asgEdit=false;
-    if(id){ route={v:"view",id}; setHash(id); render(); if(!briefs.has(id)||briefs.get(id).partial) loadFull(id); loadList(); }
+    if(id){ markStale(id); route={v:"view",id}; confirmDel=false; setHash(id); render(); loadFull(id); loadList(); }
     else { route={v:"list"}; setHash(""); render(); loadList(); }
     window.scrollTo(0,0);
   },

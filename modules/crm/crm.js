@@ -36,7 +36,7 @@ function crmCard(c){
     c.contact?['Best time to call',esc(c.contact)]:null,
     ['Client since',c.since?new Date(c.since).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}):'—'],
     ['Brief',`${c.briefStatus==='done'?'Complete':'Draft · '+c.briefProgress+'%'} · <a href="javascript:void 0" onclick="go('briefs',{id:'${esc(c.id)}',back:{label:'Back to CRM',go:()=>go('crm')}})">Open brief</a>`],
-    c.drive?['Drive',`<a href="${esc(c.drive)}" target="_blank" rel="noopener">Client folder</a>`]:null
+    c.drive?['Drive',`<a href="javascript:void 0" onclick="driveGo('${esc(c.id)}','drive')">Client folder</a>`]:null
   ].filter(Boolean);
   return `<div class="card crm">
     <div class="crm-h"><div class="crm-logo">${logo}</div>
