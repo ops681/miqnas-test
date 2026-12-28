@@ -494,7 +494,7 @@ async function projForm(id){
 
       <div class="pfsec">
         <label>Brief</label>
-        <select id="pf_brief_id"><option value="">No brief</option>${meta.briefs.map(b=>`<option value="${esc(b.id)}"${b.id===d.brief_id?' selected':''}>${esc(b.store||'—')}${b.status==='done'?'':' (draft)'}</option>`).join('')}</select>
+        <select id="pf_brief_id"><option value="">No brief</option>${d.brief_id&&!meta.briefs.some(b=>b.id===d.brief_id)?`<option value="${esc(d.brief_id)}" selected>Current brief · ${esc(d.client)}</option>`:''}${meta.briefs.map(b=>`<option value="${esc(b.id)}"${b.id===d.brief_id?' selected':''}>${esc(b.store||'—')}${b.status==='done'?'':' (draft)'}</option>`).join('')}</select>
         <div class="muted" style="font-size:12.5px;margin-top:6px">Picking a brief fills the client details, and the project team gets access to the brief automatically.</div>
       </div>
       <h3>Project Info</h3>
