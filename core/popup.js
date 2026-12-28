@@ -6,13 +6,34 @@ S.pp=[];
 function ppKey(){ return 'erp_pp_'+(S.user?S.user.username:''); }
 function ppSeen(){ try{ return JSON.parse(load(ppKey())||'{}')||{}; }catch(e){ return {}; } }
 function ppMark(ids){ const s=ppSeen(); ids.forEach(id=>{ s[id]=Date.now(); }); const keep={}; Object.keys(s).sort((a,b)=>s[b]-s[a]).slice(0,300).forEach(k=>{ keep[k]=s[k]; }); store(ppKey(),JSON.stringify(keep)); }
+/* السؤال نفسه بيروح لسوبا بيز لو السيرفر إدانا تذكرة (Settings → ⚡ سوبا بيز)، وكل 4 دقايق ونص بيروح لـ Apps Script برضه:
+   ده اللي بيسجل إن الموظف قدام الجهاز، وبيعرف لو الجلسة اتقفلت، وبيجدد التذكرة. أي مشكلة = Apps Script على طول. */
+const PK={nt:null,srv:0,down:0,bad:0};
+const PK_SRV=270000, PK_READ=130000;
+async function pkSrv(since){ const u=S.user, r=await call('notifPeek',{since,nt:1}); if(S.user===u){ PK.nt=(!VA_TAB && r && r.nt)||null; PK.srv=Date.now(); } return r; }
+async function pkAsk(since,seen){
+  const now=Date.now(), n=PK.nt;
+  // لسه قاري إشعار: النسخة بتاخد لحد دقيقتين تعرف، فنسأل السيرفر عشان العدد مايرجعش
+  if(!n || n.u!==S.token || now-PK.srv>PK_SRV || now<PK.down || now-(S.ntRead||0)<PK_READ){ const r=await pkSrv(since); if(PK.nt) PK.nt.u=S.token; return r; }
+  let j=null; const ac=new AbortController(), tm=setTimeout(()=>ac.abort(),6000);
+  try{ const x=await fetch(n.url+'/rest/v1/rpc/miq_peek',{method:'POST',headers:{'Content-Type':'application/json',apikey:n.pub},body:JSON.stringify({t:n.t,since}),signal:ac.signal}); if(x.ok) j=await x.json(); }catch(e){}
+  clearTimeout(tm);
+  if(!j || !j.ok || !Array.isArray(j.list)){
+    if(j && j.off) PK.nt=null; else if(++PK.bad>=3){ PK.bad=0; PK.down=Date.now()+600000; }
+    return pkSrv(since).then(r=>{ if(PK.nt) PK.nt.u=S.token; return r; });
+  }
+  PK.bad=0;
+  const list=j.list.map(x=>{ let g=null; try{ g=x.go?JSON.parse(x.go):null; }catch(e){} return Object.assign({},x,{go:g,read:false}); });
+  // كارت جديد محتاج يعرف "التاسك بدأ ولا لسه": السيرفر بس اللي يعرف
+  if(list.some(x=>!seen[x.id] && x.go && (x.go.gt || (x.go.tk && (x.type==='ready'||x.type==='helper'))))) return pkSrv(since).then(r=>{ if(PK.nt) PK.nt.u=S.token; return r; });
+  return {unread:j.unread,list};
+}
 async function ppCheck(){
   if(!S.token || !S.user || gated() || document.visibilityState!=='visible') return;
   try{
     const since=Date.now()-2*864e5;   // آخر يومين بس (اللي حصل وإنت مش موجود)
-    const r=await call('notifPeek',{since});
+    const seen=ppSeen(), r=await pkAsk(since,seen);
     if(r.unread!=null && r.unread!==S.unread){ S.unread=r.unread; renderBell(); }
-    const seen=ppSeen();
     let fresh=(r.list||[]).filter(n=>!seen[n.id] && !S.pp.some(x=>x.id===n.id));
     if(!fresh.length) return;
     // استلام مشروع جديد: كارت كبير في نص الشاشة بدل الركن
@@ -49,7 +70,7 @@ function ppOpen(i){ const n=ppDrop(i,true); if(!n||!n.go) return; if(n.go.view==
 function ppClose(i){ ppDrop(i,false); }
 function ppAll(){ S.pp=[]; ppRender(); loadNotifs(); openBell(); }
 (function(){
-  const loop=()=>{ setTimeout(()=>{ ppCheck(); loop(); }, 55000+Math.floor(Math.random()*15000)); };
+  const loop=()=>{ setTimeout(()=>{ ppCheck(); loop(); }, PK.nt ? 35000+Math.floor(Math.random()*10000) : 55000+Math.floor(Math.random()*15000)); };
   loop();
   setTimeout(ppCheck, 4000);   // بعد ما الموقع يفتح على طول: اللي حصل وإنت مش موجود
   document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible') setTimeout(ppCheck,800); });
