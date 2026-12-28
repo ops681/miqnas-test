@@ -8,6 +8,7 @@ const has = p => !!(P && P.has(p));
 function call(action, params){ return call0(action, params).then(d => take(action, d)); }
 function call0(action, params){
   params = Object.assign({}, params||{}, {token:S.token, dev:deviceId()});
+  if(action==='notifRead') S.ntRead=Date.now();
   const done = r => {
     if(r && r.ok) return r.data;
     if(r && r.error==='AUTH'){ forceLogin(); throw new Error('انتهت الجلسة، سجّل دخول تاني'); }
