@@ -590,7 +590,7 @@ async function driveGo(id,key){
   box(`<div class="muted">بيجيب اللينك من البريف...</div>`);
   let d;
   try{
-    try{ d=await window.erpCall("driveOpen",{brief:id,key}); }
+    try{ d=await window.erpCall("driveOpen",{brief:id,key}); d.log=1; }
     catch(e){ if(!/غير معروفة/.test(e.message||"")) throw e; const b=await window.erpCall("briefGet",{id}); d={url:(b.answers||{})[key]||"",store:b.store,client:b.client,zid:(b.answers||{}).zid_id||""}; }
   }catch(e){ if(document.getElementById("drvBox")) box(`<h2 style="margin:0 0 8px">ماقدرتش أفتح الدرايف</h2><p class="err">${esc(e.message)}</p><div class="mfoot"><span class="spacer"></span><button class="btn" onclick="closeModal()">إغلاق</button></div>`); return; }
   if(!document.getElementById("drvBox")) return;
@@ -599,7 +599,9 @@ async function driveGo(id,key){
   box(`<div class="muted" style="font-size:13px">هتفتح ${key==="docs_drive"?"درايف الورق الرسمي":"الدرايف"} بتاع</div><h2 id="drvStore" style="margin:4px 0 10px;font-size:26px">${esc(d.store||"—")}</h2>
     ${row("العميل",d.client)}${row("Store ID",d.zid)}${row("اسم الفولدر",d.folder)}${row("جوه فولدر",d.parent)}
     <p style="margin:10px 0 0;font-size:14px">⚠️ اتأكد إن ده المتجر اللي بتشتغل عليه، خصوصًا قبل الحساب البنكي والورق الرسمي.</p>
-    <div class="mfoot"><button class="btn" onclick="closeModal()">مش هو، ارجع</button><span class="spacer"></span><a class="btn primary" id="drvGo" href="${esc(d.url)}" target="_blank" rel="noopener" onclick="setTimeout(closeModal,50)">أيوه، افتح درايف «${esc(d.store||"")}»</a></div>`);
+    <div class="mfoot"><button class="btn" onclick="closeModal()">مش هو، ارجع</button><span class="spacer"></span><a class="btn primary" id="drvGo" href="${esc(d.url)}" target="_blank" rel="noopener">أيوه، افتح درايف «${esc(d.store||"")}»</a></div>`);
+  const g=document.getElementById("drvGo");
+  g.onclick=g.onauxclick=()=>{ if(d.log) window.erpCall("driveOpen",{brief:id,key,log:1}).catch(()=>{}); setTimeout(closeModal,50); };
 }
 window.driveGo=driveGo;
 function renderView(){

@@ -180,9 +180,13 @@ function taskRowHTML(t,pid,me,isAdmin,canEdit){
   const retLine=RS.length?`<div class="tret" dir="rtl" title="${esc(RS.map(x=>x.kindLabel+': '+x.reason).join('\n'))}">↩️ رجعت ${RS.length===1?'مرة':RS.length+' مرات'} · آخر مرة: <b>${esc(RS[RS.length-1].kindLabel)}</b> · ${bd(RS[RS.length-1].reason)} <span class="muted">(${esc(RS[RS.length-1].by)})</span></div>`:'';
   const blkLine=ob?`<div class="tblk" dir="rtl">⛔ <b>متوقفة: ${esc(ob.causeLabel)}</b> · ${bd(ob.details)} <span class="muted">· ${esc(ob.by)} · ${new Date(ob.at).toLocaleDateString('en-GB',{day:'numeric',month:'short'})}${ob.promoted?' · اترفعت للبورتال':''}</span>
       <span class="tblk-b">${isOwner||boss?`<button class="tnbtn" onclick="tAct(${P},'unblk')">✓ اتحلت</button>`:''}${boss?`<button class="tnbtn" onclick="tBlkRej(${P})">رفض</button>`:''}${boss&&ob.cause==='client'&&!ob.promoted?`<button class="tnbtn" onclick="tAct(${P},'blkup')">ارفعها للبورتال</button>`:''}</span></div>`:'';
+  // الـ IBAN بتأكيد شخصين: صاحب التاسك يكتب الاسم وآخر 4 أرقام، والـ Account Manager يأكد
+  const bk=t.bank, bankLine=!t.bankTwo&&!bk?'':`<div class="tret" dir="rtl">🏦 ${!bk?'التاسك دي بتخلص بتأكيد شخصين: اسم صاحب الحساب وآخر 4 أرقام، والـ Account Manager يأكدهم.'
+      :`<b>${bd(bk.name)}</b> · آخر 4 أرقام <b dir="ltr">${esc(bk.last4)}</b> · ${bk.st==='ok'?`✓ أكّده ${bd(bk.okBy)}`:bk.st==='no'?`🚫 مش مظبوط: ${bd(bk.note)} <span class="muted">(${bd(bk.okBy)})</span>`:`⏳ مستني تأكيد <span class="muted">(كتبه ${bd(bk.by)})</span>`}${bk.st==='wait'&&bk.dup?`<div class="err">⚠️ نفس الأرقام متسجلة عند: ${bd(bk.dup)}</div>`:''}`}
+      <span class="thelp" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">${t.bankTwo&&mine&&!blocked&&t.status!=='Done'?`<button class="tnbtn" onclick="tBank(${P})">${bk?'عدّل البيانات':'سجّل بيانات الحساب'}</button>`:''}${t.bankTwo&&bk&&bk.st==='wait'&&boss&&bk.byU!==me?`<button class="tnbtn" onclick="tBankOk(${P})">✓ راجع وأكّد</button><button class="tnbtn" onclick="tBankNo(${P})">🚫 مش مظبوط</button>`:''}${t.bankTwo&&t.status!=='Done'&&bankBrief(pid)?`<button class="tnbtn" onclick="driveGo('${esc(bankBrief(pid))}','drive')">📁 درايف العميل</button>`:''}</span></div>`;
   const kpiBtns=`${isOwner&&t.status!=='Done'&&!ob?`<button class="tnbtn" onclick="tBlock(${P})">⛔ متوقفة</button>`:''}${canRet?`<button class="tnbtn" onclick="tReturn(${P})">↩️ رجّعها</button>`:''}`;
   return `<div class="trow${withOther?' other':''}${t.locked?' locked':''}${t.running||(meH&&meH.since)?' running':''}${t.status==='Done'?' done':''}${ob?' blocked':''}">
-    <div class="tmain"><div class="tt">${esc(t.title)}${howTo}</div>${who}${helpersLine}${wait}${blkLine}${retLine}${refs}${link}${notes}${tnotes}${kpiBtns}</div>
+    <div class="tmain"><div class="tt">${esc(t.title)}${howTo}</div>${who}${helpersLine}${wait}${blkLine}${retLine}${bankLine}${refs}${link}${notes}${tnotes}${kpiBtns}</div>
     <div class="tside">${lock}${dl}${status}<span class="tsep"></span>${time}${timer}</div></div>`;
 }
 
@@ -266,7 +270,9 @@ async function tStatus(pid,key,sel){
   const v=sel.value;
   if(v==='Done'){
     // لينك التسليم إجباري: لو مكتوب ومش محفوظ نحفظه الأول
-    const t=findTask(curData(pid),pid,key), box=document.getElementById('lk_'+(pid+'_'+key).replace(/[^a-z0-9_]/gi,'_'));
+    const t=findTask(curData(pid),pid,key);
+    if(t&&t.bankTwo){ rerender(); return tBank(pid,key); }
+    const box=document.getElementById('lk_'+(pid+'_'+key).replace(/[^a-z0-9_]/gi,'_'));
     const typed=box?box.value.trim():'';
     if(t&&t.linkLabel&&!typed&&!String(t.link||'').trim()){ alert('حط '+t.linkLabel+' الأول وبعدين خليها Done'); rerender(); return; }
     if(!confirm('متأكد إن التاسك دي خلصت؟')){ rerender(); return; }
@@ -304,6 +310,37 @@ function kpiModal(title,body,onSave){
   $('modalRoot').innerHTML=`<div class="modal" onclick="if(event.target===this)closeModal()"><div class="card" style="max-width:480px" dir="rtl"><h2 style="margin:0 0 10px">${title}</h2>${body}<div class="err" id="kmE"></div>
     <div class="mfoot"><span class="spacer"></span><button class="btn" type="button" onclick="closeModal()">إلغاء</button><button class="btn primary" type="button" id="kmS">حفظ</button></div></div></div>`;
   $('kmS').onclick=async()=>{ const err=onSave(); if(err){ $('kmE').textContent=err; return; } };
+}
+function bankProj(pid){ const d=curData(pid)||{}; return d.projects?d.projects.find(p=>p.id===pid)||{}:d; }
+function bankBrief(pid){ const p=bankProj(pid); return p.brief_id||(p.data&&p.data.brief_id)||''; }
+function tBank(pid,key){
+  const t=findTask(curData(pid),pid,key)||{}, b=t.bank||{};
+  kpiModal('🏦 الحساب البنكي · '+esc(bankProj(pid).client||''),`<div class="muted" style="font-size:13px;margin-bottom:8px">اكتبهم من شهادة الـ IBAN بتاعة <b>العميل ده</b>، بعد ما تتأكد إن الاسم والسجل التجاري بتوعه.</div>
+    <label for="bkN">اسم صاحب الحساب</label><input id="bkN" dir="auto" maxlength="120" value="${esc(b.name||'')}" placeholder="زي ما هو مكتوب في الشهادة">
+    <label for="bkL">آخر 4 أرقام من الـ IBAN</label><input id="bkL" dir="ltr" inputmode="numeric" maxlength="4" value="${esc(b.last4||'')}" placeholder="0000">
+    <div class="muted" style="font-size:12.5px;margin-top:8px">هيوصلوا للـ Account Manager يأكدهم، والتاسك تبقى Done بعد تأكيده. وقت التسليم بيتحسب من دلوقتي.</div>`,()=>{
+    const name=$('bkN').value.trim(), last4=$('bkL').value.trim();
+    if(name.length<3) return 'اكتب اسم صاحب الحساب'; if(!/^[0-9٠-٩]{4}$/.test(last4)) return 'اكتب آخر 4 أرقام';
+    closeModal(); tAct(pid,key,'bank',{name,last4});
+  });
+}
+function tBankOk(pid,key){
+  const t=findTask(curData(pid),pid,key)||{}, b=t.bank; if(!b) return;
+  kpiModal('🏦 تأكيد الحساب البنكي',`<div class="muted" style="font-size:13px">الحساب ده اتحط في متجر</div><h2 style="margin:4px 0 10px;font-size:26px">${bd(bankProj(pid).client||'')}</h2>
+    <p style="margin:0">اسم صاحب الحساب: <b>${bd(b.name)}</b></p><p style="margin:6px 0">آخر 4 أرقام: <b dir="ltr">${esc(b.last4)}</b></p>
+    ${b.dup?`<div class="err">⚠️ نفس الأرقام متسجلة عند: ${bd(b.dup)}. اتأكد إنه نفس صاحب الحساب.</div>`:''}
+    <label class="check" style="margin-top:12px"><input type="checkbox" id="bkC"> راجعت الاسم والأرقام من ورق العميل نفسه، وهم بتوعه</label>`,()=>{
+    if(!$('bkC').checked) return 'علّم إنك راجعتهم الأول';
+    closeModal(); tAct(pid,key,'bankok',{at:b.at});
+  });
+  $('kmS').textContent='تأكيد';
+}
+function tBankNo(pid,key){
+  const t=findTask(curData(pid),pid,key)||{}, b=t.bank; if(!b) return;
+  kpiModal('🚫 الحساب البنكي مش مظبوط',`<label for="kmR">إيه الغلط؟</label><textarea id="kmR" rows="3" dir="auto" class="ml"></textarea>`,()=>{
+    const note=$('kmR').value.trim(); if(!note) return 'اكتب إيه الغلط';
+    closeModal(); tAct(pid,key,'bankno',{note,at:b.at});
+  });
 }
 function tReturn(pid,key){
   kpiModal('↩️ رجّع التاسك للتعديل',`${Object.keys(RET_K).map((k,i)=>`<label class="check cf-opt"><input type="radio" name="kmK" value="${k}"${i===0?' checked':''}><span><b>${RET_K[k][0]}</b><small>${RET_K[k][1]}</small></span></label>`).join('')}
@@ -579,7 +616,7 @@ async function projForm(id){
     $('pf_save').onclick=async()=>{
       $('pf_err').textContent=''; $('pf_save').disabled=true;
       const g=k=>{ const el=$('pf_'+k); return el? el.value : (d[k]||''); };
-      const data={ id:id||'' }; ['client','type','identity','status','cur_platform','target_platform','store_url','store_id','start_date','go_live','am','brief_id','build_mode','sm','copy','designer','uiux','dev','fe','joker','joker_role','cp','cp2'].forEach(k=>data[k]=g(k)); data.partner=$('pf_partner').value; ['partner_ref','referral_date','priority','delivery_mode','live_domain'].forEach(k=>data[k]=g(k));
+      const data={ id:id||'', brief_was:d.brief_id||'' }; ['client','type','identity','status','cur_platform','target_platform','store_url','store_id','start_date','go_live','am','brief_id','build_mode','sm','copy','designer','uiux','dev','fe','joker','joker_role','cp','cp2'].forEach(k=>data[k]=g(k)); data.partner=$('pf_partner').value; ['partner_ref','referral_date','priority','delivery_mode','live_domain'].forEach(k=>data[k]=g(k));
       try{ const r=await call('projSave',{project:data}); toast(id?'Saved ✓':'Project '+r.id+' created ✓'); viewProject(r.id); }
       catch(e){ $('pf_err').textContent=e.message; $('pf_save').disabled=false; }
     };
