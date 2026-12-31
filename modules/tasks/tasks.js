@@ -60,7 +60,7 @@ function gtShow(t){
     <div style="display:flex;gap:10px;align-items:flex-start"><h2 style="flex:1;margin:0">${bd(t.title)}</h2><span class="pill ${GT_PILL[t.status]||''}">${esc(t.status)}</span><button class="iconbtn" onclick="closeModal()" aria-label="Close">✕</button></div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin:16px 0">
       ${kv('Assigned to',esc(t.ownerName))}${kv('Priority',`<span style="color:${PRIO_COL[t.priority]}">● </span>`+esc(t.priority))}${kv('Deadline',t.due?`<span style="color:${t.late?'var(--bad)':'inherit'}">${fmtD(t.due)}${t.late?' · late':''}</span>`:'—')}
-      ${kv('Approves delivery',(t.approvers.length?t.approvers.map(x=>esc(x.name)).join('، '):'—')+(c.approvers&&open?` <button class="tnbtn" onclick="gtApv()" title="Add someone so the delivery goes to them too">+ Add</button>`:''))}
+      ${kv('Approves delivery',(t.approvers.length?t.approvers.map(x=>esc(x.name)).join('، '):'—')+(c.approvers&&open?` <button class="abtn sm" onclick="gtApv()" title="Add someone so the delivery goes to them too">+ Add</button>`:''))}
       ${kv('Watchers',t.watchers.length?'👁 '+t.watchers.map(x=>esc(x.name)).join('، '):'—')}${kv('Helping',t.contributors.length?t.contributors.map(x=>esc(x.name)).join('، '):'—')}${kv('Created by',esc(t.createdByName))}
       ${t.source&&t.source.type==='project'&&t.source.label?kv('Project',t.source.open?`<a href="#" onclick="closeModal();goTo({view:'project',id:'${esc(t.source.id)}'});return false">📁 ${bd(t.source.label)} ↗</a>`:'📁 '+bd(t.source.label))
         :t.source&&t.source.label?kv('From',esc(t.source.type)+' · '+(t.source.type==='meeting'?`<a href="#" onclick="closeModal();go('meetings',{id:'${esc(t.source.id)}'});return false">${esc(t.source.label)}</a>`:esc(t.source.label))):''}
@@ -73,7 +73,7 @@ function gtShow(t){
       ${t.link&&/https?:\/\//i.test(t.link)?`<div class="tl-txt" style="margin-top:6px">${txtLinks(t.link)}</div>`:''}</div>`
       :t.link?`<div style="margin-bottom:14px;background:var(--bg);border-radius:10px;padding:10px 14px" dir="rtl"><div class="muted" style="font-size:12px;margin-bottom:4px">📎 التسليم</div><div class="tl-txt">${txtLinks(t.link)}</div></div>`:''}
     ${(()=>{ const ob=(t.blocks||[]).find(b=>b.status==='open'); return ob?`<div class="tblk" dir="rtl" style="margin-bottom:14px">⛔ <b>متوقفة: ${esc(ob.causeLabel)}</b> · ${bd(ob.details)} <span class="muted">· ${esc(ob.by)}${ob.promoted?' · اترفعت للبورتال':''}</span>
-      <span class="tblk-b">${t.can.work||t.can.judge?`<button class="tnbtn" onclick="gtDo('unblock')">✓ اتحلت</button>`:''}${t.can.judge?`<button class="tnbtn" onclick="gtBlkRej()">رفض</button>`:''}${t.can.judge&&ob.cause==='client'&&t.source&&t.source.type==='project'&&!ob.promoted?`<button class="tnbtn" onclick="gtDo('blockup')">ارفعها للبورتال</button>`:''}</span></div>`:''; })()}
+      <span class="tblk-b">${t.can.work||t.can.judge?`<button type="button" class="abtn ok" onclick="gtDo('unblock')">✓ اتحلت</button>`:''}${t.can.judge&&ob.cause==='client'&&t.source&&t.source.type==='project'&&!ob.promoted?`<button type="button" class="abtn" onclick="gtBlkUp()">↑ ارفعها للبورتال</button>`:''}${t.can.judge?`<button type="button" class="abtn no" onclick="gtBlkRej()">✕ رفض التوقف</button>`:''}</span></div>`:''; })()}
     ${t.returns?`<div class="tret" dir="rtl" style="margin-bottom:12px">↩️ رجعت ${t.returns===1?'مرة':t.returns+' مرات'} (التفاصيل في السجل تحت)</div>`:''}
     ${t.deps.length?`<div style="margin-bottom:14px"><div class="muted" style="font-size:12px;margin-bottom:4px">Has to wait for</div>${t.deps.map(d=>`<div style="display:flex;gap:8px;margin:4px 0"><span class="pill ${GT_PILL[d.status]||''}">${esc(d.status)}</span><span>${bd(d.title)} <span class="muted">· ${esc(d.owner)}</span></span></div>`).join('')}</div>`:''}
     ${btn.length?`<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px">${btn.join('')}</div>`:''}
@@ -140,6 +140,7 @@ async function gtBlk(){
   });
 }
 function gtDeliver(){ const el=$('gtLk'); if(!el) return; gtDo('deliver',false,false,{link:el.value.trim()}); }
+function gtBlkUp(){ if(confirm(BLKUP_ASK)) gtDo('blockup'); }
 function gtBlkRej(){ kpiModal('رفض التوقف',`<label for="kmR">ليه؟ (اختياري)</label><textarea id="kmR" rows="2" dir="auto" class="ml"></textarea>`,()=>{ gtDo('blockrej',false,false,{note:$('kmR').value.trim()}); }); }
 async function gtDo(act,withNote,needNote,extra){
   let note='';

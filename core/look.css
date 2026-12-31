@@ -477,3 +477,19 @@ html[data-theme] .td-row.done .td-tx span{text-decoration-color:var(--muted);tex
 .hrc-tbl select{margin:0;min-width:200px}
 .hrc-tbl tr.hrc-miss td{background:color-mix(in srgb,var(--warn,#d9a400) 10%,transparent)}
 .hrc-tbl tr.hrc-dup td{background:color-mix(in srgb,var(--bad,#d33) 10%,transparent)}
+
+/* زراير الإجراءات على التاسك (اتحلت / رفض التوقف / ارفعها للبورتال / تأكيد الـ IBAN / متوقفة / رجّعها): ok = الأساسي، no = الرفض */
+.abtn{display:inline-flex;align-items:center;justify-content:center;gap:6px;width:max-content;max-width:100%;min-height:36px;padding:7px 16px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:13px;font-weight:600;line-height:1.3;cursor:pointer}
+.abtn:hover{border-color:var(--brand2);background:var(--hover)}
+.abtn:focus-visible{outline:2px solid var(--brand2);outline-offset:2px}
+.abtn.ok{background:var(--brand);border-color:var(--brand);color:#fff}
+.abtn.ok:hover{background:var(--brand-hover);border-color:var(--brand-hover)}
+.abtn.no{border-color:var(--bad);color:var(--bad)}
+.abtn.sm{min-height:28px;padding:3px 11px;font-size:12px}
+html[data-theme] .tmain>.abtn{flex:0 0 auto}
+html[data-theme] .tblk{display:block;padding:12px 14px}
+html[data-theme] .tblk .tblk-b{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0;padding-top:10px;border-top:1px solid var(--line)}
+html[data-theme] .tblk .tblk-b:empty{display:none}
+.tacts{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.tacts:empty,.pguest .tacts{display:none}
+@media (max-width:900px){.abtn:not(.sm){min-height:40px}}
