@@ -47,7 +47,7 @@ function renderProjects(r,keep){
       ${list.map(p=>`<tr class="clk" onclick="viewProject('${esc(p.id)}')">
         <td><b>${esc(p.id)}</b></td><td><span class="pi-row">${piTag(p.id,p.client,'pi-sm')}<span>${esc(p.client)}</span></span>${p.blockers&&p.blockers.total?`<div style="margin-top:4px">${blBadge(p.blockers)}</div>`:''}</td><td>${esc(p.type)}</td><td>${esc(p.amName)||'—'}</td>
         <td>${fmtDay(p.start_date)}</td><td>${p.overdue?`<span class="pill p-bad">${fmtDay(p.target_launch)} · Overdue</span>`:fmtDay(p.target_launch)}</td>
-        <td><span class="pill ${PSTAT[p.status]||'p-out'}">${esc(p.status)}</span></td>
+        <td><span class="pill ${PSTAT[p.status]||'p-out'}">${esc(p.status)}</span>${leftPill(p.left)}</td>
         <td><div style="display:flex;align-items:center;gap:8px">${pbar(p.progress)}<span class="muted" style="font-size:12px">${p.progress}%</span></div></td>
         <td>${p.hours}</td></tr>`).join('')}
     </table></div>`:`<div class="card muted">No projects here.</div>`}</div>`;
@@ -85,7 +85,7 @@ function renderProject(r,keep){
     ${r.contract&&r.contract.status!=='signed'&&r.status==='Active'?`<div class="notice" style="margin:10px 0">${r.contract.status==='none'?'No contract on this project yet.':'The contract is not signed yet ('+esc(r.contract.status)+').'}${typeof canFinance==='function'&&can('finance.manage')||S.user.founder?` <button class="btn ghost small" onclick="${r.contract.id?`go('finance',{id:'${esc(r.contract.id)}'})`:`go('finance')`}">Open in Finance →</button>`:''}</div>`:''}
     <div class="card phead ph2">
       <div class="ph-top">${r.canEdit?`<button type="button" class="pi-btn" title="Change icon" aria-label="Change project icon" onclick="piEdit('${esc(r.id)}','${esc(r.client).replace(/'/g,'')}')">${piTag(r.id,r.client,'pi-lg')}</button>`:piTag(r.id,r.client,'pi-lg')}
-        <div class="ph-name"><h2>${esc(r.client)}</h2><div class="ph-sub"><span class="mono">${esc(r.id)}</span> · <bdi>${esc(r.type)}</bdi>${D.cur_platform||D.target_platform?` · ${esc(D.cur_platform||'—')} → ${esc(D.target_platform||'—')}`:''} <span class="pill ${PSTAT[r.status]||'p-out'}">${esc(r.status)}</span>${r.blockers&&r.blockers.length?' '+blBadge({open:r.blockers.filter(b=>b.status!=='Resolved').length,total:r.blockers.length,days:r.blockers.reduce((s,b)=>s+b.days,0)}):''}</div></div>
+        <div class="ph-name"><h2>${esc(r.client)}</h2><div class="ph-sub"><span class="mono">${esc(r.id)}</span> · <bdi>${esc(r.type)}</bdi>${D.cur_platform||D.target_platform?` · ${esc(D.cur_platform||'—')} → ${esc(D.target_platform||'—')}`:''} <span class="pill ${PSTAT[r.status]||'p-out'}">${esc(r.status)}</span>${leftPill(r.left)}${r.blockers&&r.blockers.length?' '+blBadge({open:r.blockers.filter(b=>b.status!=='Resolved').length,total:r.blockers.length,days:r.blockers.reduce((s,b)=>s+b.days,0)}):''}</div></div>
         <div class="ph-acts">
         ${r.canWatch?`<button class="btn ghost small" onclick="pwOpen()">👁 Watchers${(r.watchers||[]).length?' · '+r.watchers.length:''}</button>`:''}
         ${r.canEdit?`<button class="btn ghost small" onclick="cpAdmin('${esc(r.id)}')">Client portal${r.clientPortal&&r.clientPortal.on?' ●':''}</button><button class="btn ghost small" onclick="projForm('${esc(r.id)}')">Edit</button>`:''}
@@ -460,7 +460,7 @@ function renderLaunched(d){
   const hm=ms=>{ const m=Math.round((ms||0)/6e4); return Math.floor(m/60)+'h '+String(m%60).padStart(2,'0')+'m'; };
   const card=p=>{ const open=S.mlOpen.has(p.id);
     return `<div class="lp-c"><div class="lp-h">${piTag(p.id,p.client)}<h3 dir="auto">${esc(p.client)}</h3><span class="pill p-out">${esc(p.id)}</span><span class="muted" style="font-size:13px">${esc(p.type)}</span><span class="sp"></span>
-      <span class="pill p-in">🚀 Launched${p.goLive?' '+fmtDay(p.goLive):''}</span>${p.brief_id?`<button class="btn ghost small" onclick="openBriefFrom('${esc(p.brief_id)}','')">Brief</button>`:''}<button class="btn ghost small" onclick="mlToggle('${esc(p.id)}')">${open?'▾':'▸'} My tasks</button></div>
+      <span class="pill p-in">🚀 Launched${p.goLive?' '+fmtDay(p.goLive):''}</span>${leftPill(p.left)}<button class="btn small" onclick="viewProject('${esc(p.id)}')">افتح المشروع</button>${p.brief_id?`<button class="btn ghost small" onclick="openBriefFrom('${esc(p.brief_id)}','')">Brief</button>`:''}<button class="btn ghost small" onclick="mlToggle('${esc(p.id)}')">${open?'▾':'▸'} My tasks</button></div>
       <div class="lp-m"><span>My tasks: <b>${p.done} done</b>${p.tasks.length>p.done?` · ${p.tasks.length-p.done} not done`:''}</span><span>My time: <b>${hm(p.ms)}</b></span></div>
       ${open?`<div class="lp-t">${p.tasks.map(t=>`<div><span>${t.status==='Done'?'✓':'·'}</span><span>${esc(t.title)}${t.helping?' <span class="pill p-prog" style="font-size:10.5px">Helping</span>':''}</span><span>${hm(t.ms)}</span></div>`).join('')}</div>`:''}</div>`; };
   $('main').innerHTML=`<div class="en">${mtTabs(r)}
@@ -483,10 +483,10 @@ function renderMyTasks(r,keep){
       <div class="kpi"><b style="color:var(--accent)">${all.filter(t=>t.helping?(t.helperList||[]).some(h=>h.u===r.me&&h.since):t.running).length}</b><span>Running now</span></div>
     </div>
     ${mtTabs(r)}
-    ${r.projects.length?`<div class="psel"><label for="mysel">Project</label><select id="mysel" onchange="S.myProj=this.value;renderMyTasks(S.cache.my)">${r.projects.map(p=>{ const open=p.tasks.filter(t=>t.status!=='Done').length, run=p.tasks.some(t=>t.running); return `<option value="${esc(p.id)}"${p.id===sel?' selected':''}>${run?'⏱ ':''}${esc(p.id)} · ${esc(p.client)} — ${open} open</option>`; }).join('')}</select></div>`:''}
+    ${r.projects.length?`<div class="psel"><label for="mysel">Project</label><select id="mysel" onchange="S.myProj=this.value;renderMyTasks(S.cache.my)">${r.projects.map(p=>{ const open=p.tasks.filter(t=>t.status!=='Done').length, run=p.tasks.some(t=>t.running); return `<option value="${esc(p.id)}"${p.id===sel?' selected':''}>${run?'⏱ ':''}${p.status==='Launched'?'🚀 ':''}${esc(p.id)} · ${esc(p.client)} — ${open} open</option>`; }).join('')}</select></div>`:''}
     ${r.projects.length? r.projects.filter(p=>p.id===sel).map(p=>`
       <div class="card tgroup">
-        <div class="tghead">${piTag(p.id,p.client)}<h3 style="margin:0">${esc(p.client)}</h3><span class="pill p-out">${esc(p.id)}</span>${p.status!=='Active'?`<span class="pill p-absent">${esc(p.status)}</span>`:''}<span class="muted" style="font-size:13px">${esc(p.type)} · Target ${fmtDay(p.target_launch)}</span><div class="spacer"></div>
+        <div class="tghead">${piTag(p.id,p.client)}<h3 style="margin:0">${esc(p.client)}</h3><span class="pill p-out">${esc(p.id)}</span>${p.status==='Launched'?`<span class="pill p-in">🚀 Launched</span>${leftPill(p.left)}`:p.status!=='Active'?`<span class="pill p-absent">${esc(p.status)}</span>`:''}<span class="muted" style="font-size:13px">${esc(p.type)} · Target ${fmtDay(p.target_launch)}</span><div class="spacer"></div>
           ${p.brief_id?`<button class="btn ghost small" onclick="openBriefFrom('${esc(p.brief_id)}','')">Brief</button>`:''}
           <button class="btn ghost small" onclick="viewProject('${esc(p.id)}')">Full Project</button></div>
         <div style="display:flex;align-items:center;gap:8px;margin:2px 0 6px">${pbar(p.progress)}<span class="muted" style="font-size:12px">${p.progress}% of project</span></div>
@@ -619,10 +619,25 @@ async function projForm(id){
       $('pf_err').textContent=''; $('pf_save').disabled=true;
       const g=k=>{ const el=$('pf_'+k); return el? el.value : (d[k]||''); };
       const data={ id:id||'', brief_was:d.brief_id||'' }; ['client','type','identity','status','cur_platform','target_platform','store_url','store_id','start_date','go_live','am','brief_id','build_mode','sm','copy','designer','uiux','dev','fe','joker','joker_role','cp','cp2'].forEach(k=>data[k]=g(k)); data.partner=$('pf_partner').value; ['partner_ref','referral_date','priority','delivery_mode','live_domain'].forEach(k=>data[k]=g(k));
-      try{ const r=await call('projSave',{project:data}); toast(id?'Saved ✓':'Project '+r.id+' created ✓'); viewProject(r.id); }
+      const send=async launch=>{ const r=await call('projSave',{project:data,launch}); if(r.needLaunch) return launchAsk(data.client,r.open,send); closeModal(); S.cache.my=S.cache.myl=null; toast(id?'Saved ✓':'Project '+r.id+' created ✓'); viewProject(r.id); };
+      try{ await send({}); $('pf_save')&&($('pf_save').disabled=false); }
       catch(e){ $('pf_err').textContent=e.message; $('pf_save').disabled=false; }
     };
   }catch(e){ $('main').innerHTML=`<div class="card err">${esc(e.message)}</div>`; }
+}
+
+// متجر اتعمله Launch ولسه فيه تاسكات مفتوحة
+function leftPill(n){ return n?` <span class="pill p-yel lf-pill" dir="rtl">فاضل ${n}</span>`:''; }
+// قبل الـ Launch: التاسكات المفتوحة ومين المسؤول عنها، ومابيكملش غير بسبب
+function launchAsk(client,open,send){
+  const by={}; open.forEach(t=>{ (by[t.who||'']||(by[t.who||'']=[])).push(t); });
+  $('modalRoot').innerHTML=`<div class="modal" onclick="if(event.target===this)closeModal()"><div class="card" style="max-width:560px" dir="rtl"><h2>🚀 ${bd(client)} لسه فيه ${open.length} تاسك مفتوحة</h2>
+    <p class="muted" style="margin:0 0 10px;font-size:13.5px">لو كمّلت، التاسكات دي هتفضل عند أصحابها في My Tasks لحد ما تتقفل.</p>
+    <div class="lq-list">${Object.keys(by).map(w=>`<div class="lq-g"><b>${w?bd(w):'من غير مسؤول'} <span class="muted">· ${by[w].length}</span></b>${by[w].map(t=>`<div><bdi>${esc(t.title)}</bdi>${t.blocked?'<span class="pill p-bad">متوقفة</span>':t.status==='In Progress'?'<span class="pill p-prog">In Progress</span>':''}</div>`).join('')}</div>`).join('')}</div>
+    <label for="lqWhy">ليه هنعمل Launch دلوقتي؟</label><textarea id="lqWhy" rows="2" maxlength="500" dir="auto" placeholder="مثلاً: مستنيين العميل يوافق على نقل الدومين"></textarea>
+    <div class="err" id="lqE"></div><div class="mfoot"><span class="spacer"></span><button class="btn" type="button" onclick="closeModal()">ارجع</button><button class="btn primary" type="button" id="lqGo">كمّل الـ Launch</button></div></div></div>`;
+  $('lqGo').onclick=async()=>{ const reason=$('lqWhy').value.trim(); if(!reason){ $('lqE').textContent='اكتب السبب الأول'; $('lqWhy').focus(); return; }
+    $('lqGo').disabled=true; try{ await send({reason}); }catch(e){ if($('lqE')){ $('lqE').textContent=e.message; $('lqGo').disabled=false; } } };
 }
 
 /* ----- أكسيس العميل في صفحة المشروع (للي مسموحله بس) ----- */
