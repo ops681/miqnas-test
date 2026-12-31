@@ -127,7 +127,7 @@ function taskRowHTML(t,pid,me,isAdmin,canEdit){
   const mine=assigned && ((t.assignees||[]).indexOf(me)>=0||isAdmin) && !withOther;
   const P=`'${esc(pid)}','${esc(t.key)}'`;
   // المشاركين: كل واحد ليه تايمر بتاعه، ومش بيغيّر الحالة
-  const sopL=(S.kbTaskMap||{})[t.key], howTo=sopL&&!t.na?`<button class="tnbtn kb-how" onclick="kbOpen('${esc(sopL.id)}')" title="${esc(sopL.title)}">📘 How to</button>`:'';
+  const sopL=(S.kbTaskMap||{})[t.key], howTo=sopL&&!t.na?`<button class="abtn sm kb-how" onclick="kbOpen('${esc(sopL.id)}')" title="${esc(sopL.title)}">📘 How to</button>`:'';
   const HL=t.helperList||[], meH=HL.find(h=>h.u===me), helping=!!meH && (t.assignees||[]).indexOf(me)<0;
   const canHelpers=t.status!=='Done' && !(t.locked&&!HL.length) && !(t.multi && t.claim && t.claim!==me && !(isAdmin||canEdit)) && ((t.assignees||[]).indexOf(me)>=0||isAdmin||canEdit);
   const hLive=h=>`<span class="ttime" data-live data-total="${h.ms}" data-since="${h.since||0}">${fmtDur(h.ms+(h.since?Date.now()-(S.skew||0)-h.since:0))}</span>`;
@@ -179,12 +179,12 @@ function taskRowHTML(t,pid,me,isAdmin,canEdit){
   const canRet=t.status==='Done' && (boss || (!isOwner && (t.receivers||[]).indexOf(me)>=0));
   const retLine=RS.length?`<div class="tret" dir="rtl" title="${esc(RS.map(x=>x.kindLabel+': '+x.reason).join('\n'))}">↩️ رجعت ${RS.length===1?'مرة':RS.length+' مرات'} · آخر مرة: <b>${esc(RS[RS.length-1].kindLabel)}</b> · ${bd(RS[RS.length-1].reason)} <span class="muted">(${esc(RS[RS.length-1].by)})</span></div>`:'';
   const blkLine=ob?`<div class="tblk" dir="rtl">⛔ <b>متوقفة: ${esc(ob.causeLabel)}</b> · ${bd(ob.details)} <span class="muted">· ${esc(ob.by)} · ${new Date(ob.at).toLocaleDateString('en-GB',{day:'numeric',month:'short'})}${ob.promoted?' · اترفعت للبورتال':''}</span>
-      <span class="tblk-b">${isOwner||boss?`<button class="tnbtn" onclick="tAct(${P},'unblk')">✓ اتحلت</button>`:''}${boss?`<button class="tnbtn" onclick="tBlkRej(${P})">رفض</button>`:''}${boss&&ob.cause==='client'&&!ob.promoted?`<button class="tnbtn" onclick="tAct(${P},'blkup')">ارفعها للبورتال</button>`:''}</span></div>`:'';
+      <span class="tblk-b">${isOwner||boss?`<button type="button" class="abtn ok" onclick="tAct(${P},'unblk')">✓ اتحلت</button>`:''}${boss&&ob.cause==='client'&&!ob.promoted?`<button type="button" class="abtn" onclick="tBlkUp(${P})">↑ ارفعها للبورتال</button>`:''}${boss?`<button type="button" class="abtn no" onclick="tBlkRej(${P})">✕ رفض التوقف</button>`:''}</span></div>`:'';
   // الـ IBAN بتأكيد شخصين: صاحب التاسك يكتب الاسم وآخر 4 أرقام، والـ Account Manager يأكد
   const bk=t.bank, bankLine=!t.bankTwo&&!bk?'':`<div class="tret" dir="rtl">🏦 ${!bk?'التاسك دي بتخلص بتأكيد شخصين: اسم صاحب الحساب وآخر 4 أرقام، والـ Account Manager يأكدهم.'
       :`<b>${bd(bk.name)}</b> · آخر 4 أرقام <b dir="ltr">${esc(bk.last4)}</b> · ${bk.st==='ok'?`✓ أكّده ${bd(bk.okBy)}`:bk.st==='no'?`🚫 مش مظبوط: ${bd(bk.note)} <span class="muted">(${bd(bk.okBy)})</span>`:`⏳ مستني تأكيد <span class="muted">(كتبه ${bd(bk.by)})</span>`}${bk.st==='wait'&&bk.dup?`<div class="err">⚠️ نفس الأرقام متسجلة عند: ${bd(bk.dup)}</div>`:''}`}
-      <span class="thelp" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">${t.bankTwo&&mine&&!blocked&&t.status!=='Done'?`<button class="tnbtn" onclick="tBank(${P})">${bk?'عدّل البيانات':'سجّل بيانات الحساب'}</button>`:''}${t.bankTwo&&bk&&bk.st==='wait'&&boss&&bk.byU!==me?`<button class="tnbtn" onclick="tBankOk(${P})">✓ راجع وأكّد</button><button class="tnbtn" onclick="tBankNo(${P})">🚫 مش مظبوط</button>`:''}${t.bankTwo&&t.status!=='Done'&&bankBrief(pid)?`<button class="tnbtn" onclick="driveGo('${esc(bankBrief(pid))}','drive')">📁 درايف العميل</button>`:''}</span></div>`;
-  const kpiBtns=`${isOwner&&t.status!=='Done'&&!ob?`<button class="tnbtn" onclick="tBlock(${P})">⛔ متوقفة</button>`:''}${canRet?`<button class="tnbtn" onclick="tReturn(${P})">↩️ رجّعها</button>`:''}`;
+      <span class="tacts">${t.bankTwo&&mine&&!blocked&&t.status!=='Done'?`<button type="button" class="abtn${bk?'':' ok'}" onclick="tBank(${P})">${bk?'عدّل البيانات':'سجّل بيانات الحساب'}</button>`:''}${t.bankTwo&&bk&&bk.st==='wait'&&boss&&bk.byU!==me?`<button type="button" class="abtn ok" onclick="tBankOk(${P})">✓ راجع وأكّد</button>`:''}${t.bankTwo&&t.status!=='Done'&&bankBrief(pid)?`<button type="button" class="abtn" onclick="driveGo('${esc(bankBrief(pid))}','drive')">📁 درايف العميل</button>`:''}${t.bankTwo&&bk&&bk.st==='wait'&&boss&&bk.byU!==me?`<button type="button" class="abtn no" onclick="tBankNo(${P})">✕ مش مظبوط</button>`:''}</span></div>`;
+  const kpiBtns=`${isOwner&&t.status!=='Done'&&!ob?`<button type="button" class="abtn no" dir="rtl" onclick="tBlock(${P})">⛔ متوقفة</button>`:''}${canRet?`<button type="button" class="abtn" dir="rtl" onclick="tReturn(${P})">↩️ رجّعها</button>`:''}`;
   return `<div class="trow${withOther?' other':''}${t.locked?' locked':''}${t.running||(meH&&meH.since)?' running':''}${t.status==='Done'?' done':''}${ob?' blocked':''}">
     <div class="tmain"><div class="tt">${esc(t.title)}${howTo}</div>${who}${helpersLine}${wait}${blkLine}${retLine}${bankLine}${refs}${link}${notes}${tnotes}${kpiBtns}</div>
     <div class="tside">${lock}${dl}${status}<span class="tsep"></span>${time}${timer}</div></div>`;
@@ -360,6 +360,8 @@ async function tBlock(pid,key){
     closeModal(); tAct(pid,key,'blk',Object.assign(b,{details})).then(()=>toast('اتسجلت إنها متوقفة ✓'));
   });
 }
+const BLKUP_ASK='هتتسجل في بلوكرز المشروع وتظهر في البورتال. متأكد؟';
+function tBlkUp(pid,key){ if(confirm(BLKUP_ASK)) tAct(pid,key,'blkup'); }
 function tBlkRej(pid,key){
   kpiModal('رفض التوقف',`<label for="kmR">ليه؟ (اختياري)</label><textarea id="kmR" rows="2" dir="auto" class="ml"></textarea><div class="muted" style="font-size:12.5px;margin-top:8px">التأخير في الفترة دي هيتحسب على صاحب التاسك.</div>`,()=>{
     const note=$('kmR').value.trim(); closeModal(); tAct(pid,key,'blkrej',{note}).then(()=>toast('اترفض ✓'));
