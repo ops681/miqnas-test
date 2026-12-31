@@ -1046,3 +1046,8 @@ button.sl-row:hover{background:var(--line2,rgba(0,0,0,.03))}
 .sl-name{background:none;border:0;padding:0;font:inherit;font-weight:700;color:inherit;cursor:pointer;text-decoration:underline dotted;text-underline-offset:4px}
 .sl-name:hover{color:var(--brand)}
 .sl-pill{border:0;cursor:pointer;font-family:inherit}
+/* قبل الـ Launch: قايمة التاسكات المفتوحة */
+.lq-list{max-height:38vh;overflow:auto;border:1px solid var(--line);border-radius:12px;padding:4px 14px;margin-bottom:12px}
+.lq-g{padding:10px 0}.lq-g+.lq-g{border-top:1px solid var(--line)}
+.lq-g>div{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13.5px;padding:3px 0}
+.lf-pill{white-space:nowrap}
